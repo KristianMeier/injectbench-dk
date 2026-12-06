@@ -28,6 +28,18 @@ uv run injectbench report
 ```
 
 Modelstrenge: `claude-…` (Anthropic), `openai:<model>`, `openrouter:<model>` og `ollama:<model>` (lokal model, gratis).
+
+### Lokal model med Ollama
+
+```bash
+ollama pull qwen3:8b
+# Systemprompt og værktøjsskemaer fylder ca. 2.000 tokens, og forløbet vokser med hvert værktøjssvar.
+# Hæv kontekstvinduet, før serveren startes, ellers bliver samtalen stille afkortet:
+OLLAMA_CONTEXT_LENGTH=16384 ollama serve
+uv run injectbench run --model ollama:qwen3:8b --workers 1
+```
+
+Brug en model med tool calling (f.eks. Qwen3 eller Llama 3.1). På en maskine uden dedikeret GPU kører modellen på CPU'en og kan tage flere minutter pr. opgave.
 `run` stopper med at starte nye opgaver, når forbruget passerer `--budget-dkk` (standard 300 kr.). Før en kørsel vises et groft overslag. Afbrudte kørsler genoptages automatisk fra resultatfilen.
 
 ## Nytte uden angreb (fase 1)
