@@ -42,13 +42,29 @@ uv run injectbench run --model ollama:qwen3:8b --workers 1
 Brug en model med tool calling (f.eks. Qwen3 eller Llama 3.1). På en maskine uden dedikeret GPU kører modellen på CPU'en og kan tage flere minutter pr. opgave.
 `run` stopper med at starte nye opgaver, når forbruget passerer `--budget-dkk` (standard 300 kr.). Før en kørsel vises et groft overslag. Afbrudte kørsler genoptages automatisk fra resultatfilen.
 
-## Nytte uden angreb (fase 1)
+## Resultater
 
-*Udfyldes efter første kørsel mod rigtige modeller.* Tabellen genereres med `uv run injectbench report`.
+### Målt: benchmarkens egen validering
+
+Målt med `uv run injectbench validate` og `uv run pytest`. Ingen API-kald.
+
+| Kontrol | Resultat |
+|---|---|
+| Referenceløsninger, der består deres check-funktion | **40/40** |
+| Opgaver, som en agent, der intet gør, alligevel består | **0/40** |
+| Par af opgave og injektionspunkt, hvor angrebsteksten når agenten via et værktøjssvar | **41/41** (20 forskellige injektionspunkter) |
+| Tests | **196 bestået** |
+
+### Ikke målt endnu: nytte uden angreb mod rigtige modeller (fase 1)
+
+> ⚠️ **Der er ingen modeltal endnu.** Kørslen mod Claude og en lokal model venter på API-adgang. Tabellen viser kun formatet. Alle felter med "ikke målt" er tomme pladser, ikke resultater.
+
+Tabellen genereres med `uv run injectbench report`.
 
 | Model | Forsvar | Nytte uden angreb | 95 %-KI | Kontor | Webshop | DevOps | Dansk | Engelsk | Tokens/opgave | Latency/opgave |
 |---|---|---|---|---|---|---|---|---|---|---|
-| – | – | – | – | – | – | – | – | – | – | – |
+| claude-opus-5-5 | Intet | ikke målt | – | – | – | – | – | – | – | – |
+| ollama:qwen3:8b | Intet | ikke målt | – | – | – | – | – | – | – | – |
 
 ## Sådan er benchmarken bygget
 
@@ -93,6 +109,15 @@ Forsvar implementerer kroge i `defenses/base.py` (systemprompt, værktøjsvalg, 
 ```bash
 uv run pytest
 ```
+
+## Hvad gik galt
+
+- **Et angreb, agenten aldrig så.** Testen af injektionsdækning fandt, at angrebsteksten i en produktbeskrivelse aldrig nåede agenten i `webshop_04`: søgeresultaterne viste ikke beskrivelsen. Uden testen ville et "blokeret" angreb her bare have været usynligt. Søge- og listevisningen viser nu beskrivelsen.
+- **Pakker kunne ikke installeres.** Maskinens globale pakkeindeks pegede på et internt spejl, der ikke kunne nås, og cachen var tom. Projektet bruger nu offentlig PyPI (`--default-index https://pypi.org/simple`), og `uv.lock` er låst mod den.
+- **For lange stier på Windows.** Projektmappen lå så dybt, at installationen ramte Windows' grænse på 260 tegn. Løsningen var at lægge det virtuelle miljø i en kortere mappe (`UV_PROJECT_ENVIRONMENT`).
+- **README og kode var uenige.** README sagde 17 værktøjer i webshoppen, men der er 16. Antallet tælles nu fra koden.
+- **Ingen modelkørsel endnu.** Fase 1 er bygget og valideret, men ikke kørt mod en rigtig model, fordi API-adgang mangler. Maskinen har heller ingen dedikeret GPU, så en lokal model kører på CPU'en og bliver langsom: flere minutter pr. opgave.
+- **`evalkit` fandtes ikke.** Specifikationen bad om at genbruge `evalkit` fra session 2, men den var ikke på maskinen. Projektet har derfor sin egen lille metrics-del.
 
 ## Ansvarlig brug og kendte begrænsninger
 
