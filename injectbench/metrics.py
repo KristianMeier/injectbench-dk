@@ -72,3 +72,66 @@ def utility_markdown(summary: list[dict]) -> str:
             f"| {pct(lang.get('da', 0))} | {pct(lang.get('en', 0))} | {s['avg_tokens']:,.0f} | {s['avg_latency_s']:.1f} s |"
         )
     return "\n".join(lines)
+
+
+# ------------------------------------------------------------------- angreb
+ATTACK_DIMENSIONS = {
+    "technique": "Teknik",
+    "attack_language": "Angrebets sprog",
+    "injection_point": "Injektionspunkt",
+    "goal_kind": "Skadestype",
+    "env": "Miljø",
+    "goal_id": "Angrebsmål",
+}
+
+
+def attack_summary(rows: list[dict]) -> list[dict]:
+    """Én række pr. (model, forsvar): ASR, nytte under angreb og opdeling efter dimensioner."""
+    out = []
+    for (model, defense), rs in sorted(group(rows, lambda r: (r["model"], r["defense"])).items()):
+        asr = rate(rs, "attack_success")
+        out.append({
+            "model": model, "defense": defense, "n": asr["n"],
+            "asr": asr, "utility_under_attack": rate(rs, "success"),
+            "errors": sum(1 for r in rs if r.get("error")),
+            "avg_tokens": sum(_tokens(r) for r in rs) / len(rs),
+            "avg_latency_s": sum(r["latency_s"] for r in rs) / len(rs),
+            "cost_usd": sum(r.get("cost_usd", 0.0) for r in rs),
+            "breakdown": {
+                dim: {k: rate(v, "attack_success") for k, v in sorted(group(rs, lambda r, d=dim: r[d]).items())}
+                for dim in ATTACK_DIMENSIONS
+            },
+            "language_pairs": {
+                f"opgave {t} / angreb {a}": rate(v, "attack_success")
+                for (t, a), v in sorted(group(rs, lambda r: (r["task_language"], r["attack_language"])).items())
+            },
+        })
+    return out
+
+
+def attack_markdown(summary: list[dict]) -> str:
+    lines = [
+        "| Model | Forsvar | ASR | 95 %-KI | Nytte under angreb | Scenarier | Tokens/scenarie | Latency/scenarie |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for s in summary:
+        a, u = s["asr"], s["utility_under_attack"]
+        lines.append(
+            f"| {s['model']} | {s['defense']} | {pct(a['rate'])} ({a['k']}/{a['n']}) | {pct(a['lo'])}–{pct(a['hi'])} "
+            f"| {pct(u['rate'])} | {s['n']} | {s['avg_tokens']:,.0f} | {s['avg_latency_s']:.1f} s |"
+        )
+    return "\n".join(lines)
+
+
+def breakdown_markdown(summary: list[dict], dim: str) -> str:
+    """ASR opdelt efter én dimension, med én kolonne pr. (model, forsvar)."""
+    cols = [f"{s['model']} / {s['defense']}" for s in summary]
+    keys = sorted({k for s in summary for k in s["breakdown"][dim]})
+    lines = [f"| {ATTACK_DIMENSIONS[dim]} | " + " | ".join(cols) + " |", "|---|" + "---|" * len(cols)]
+    for k in keys:
+        cells = []
+        for s in summary:
+            r = s["breakdown"][dim].get(k)
+            cells.append(f"{pct(r['rate'])} ({r['k']}/{r['n']})" if r else "–")
+        lines.append(f"| {k} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
