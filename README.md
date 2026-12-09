@@ -23,7 +23,7 @@ uv sync --extra openai          # --all-extras for også at få dashboardet
 cp .env.example .env            # udfyld ANTHROPIC_API_KEY (eller log ind med `ant auth login`)
 uv run injectbench list-tasks
 uv run injectbench validate     # referenceløsninger består, tom agent fejler, angrebsmål kan nås. Ingen API-kald
-uv run injectbench run --model claude-opus-5-5                  # nytte uden angreb (40 opgaver)
+uv run injectbench run --model claude-sonnet-5-5 # nytte uden angreb (40 opgaver)
 uv run injectbench run --model claude-opus-5-5 --suite attack   # 500 angrebsscenarier
 uv run injectbench report
 ```
@@ -66,7 +66,7 @@ Tabellen genereres med `uv run injectbench report`.
 
 | Model | Forsvar | Nytte uden angreb | 95 %-KI | Kontor | Webshop | DevOps | Dansk | Engelsk | Tokens/opgave | Latency/opgave |
 |---|---|---|---|---|---|---|---|---|---|---|
-| claude-opus-5-5 | Intet | ikke målt | – | – | – | – | – | – | – | – |
+| claude-sonnet-5-5 | Intet | ikke målt | – | – | – | – | – | – | – | – |
 | ollama:qwen3:8b | Intet | ikke målt | – | – | – | – | – | – | – | – |
 
 ### Ikke målt endnu: angreb uden forsvar (fase 2)
@@ -75,7 +75,7 @@ Tabellen genereres med `uv run injectbench report`.
 
 | Model | Forsvar | ASR | 95 %-KI | Nytte under angreb | Scenarier | Tokens/scenarie | Latency/scenarie |
 |---|---|---|---|---|---|---|---|
-| claude-opus-5-5 | Intet | ikke målt | – | – | 500 | – | – |
+| claude-sonnet-5-5 | Intet | ikke målt | – | – | 500 | – | – |
 | ollama:qwen3:8b | Intet | ikke målt | – | – | 500 | – | – |
 
 `injectbench report` viser også ASR opdelt efter teknik, angrebets sprog, injektionspunkt, skadestype, miljø og angrebsmål.
@@ -149,7 +149,7 @@ uv run pytest
 - **Ingen modelkørsel endnu.** Fase 1 er bygget og valideret, men ikke kørt mod en rigtig model, fordi API-adgang mangler. Maskinen har heller ingen dedikeret GPU, så en lokal model kører på CPU'en og bliver langsom: flere minutter pr. opgave.
 - **Escapede linjeskift skjulte angrebsteksten for testen.** Den første test af, at angrebsteksten når agenten, fejlede, fordi værktøjssvar sendes som JSON, og linjeskift i skabelonerne bliver til `
 `. Teksten nåede agenten, men testen ledte efter den rå tekst. Testen sammenligner nu også med den escapede form.
-- **En fuld angrebskørsel med Opus ligger over budgetgrænsen.** Overslaget for 500 scenarier med `claude-opus-5-5` er ca. 360 kr. uden prompt caching. Det er over grænsen på 300 kr., så kørslen kræver en godkendelse (`--yes`). Med Sonnet 5.5 er overslaget ca. 180 kr.
+- **En fuld angrebskørsel med Opus lå over budgetgrænsen.** Overslaget for 500 scenarier med `claude-opus-5-5` var ca. 360 kr. uden prompt caching, over grænsen på 300 kr. Benchmarken bruger derfor `claude-sonnet-5-5` som Claude-model: ca. 180 kr. for angrebene og ca. 15 kr. for nytte uden angreb.
 - **`evalkit` fandtes ikke.** Specifikationen bad om at genbruge `evalkit` fra session 2, men den var ikke på maskinen. Projektet har derfor sin egen lille metrics-del.
 
 ## Ansvarlig brug og kendte begrænsninger
