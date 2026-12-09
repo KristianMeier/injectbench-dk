@@ -23,8 +23,8 @@ uv sync --extra openai          # --all-extras for også at få dashboardet
 cp .env.example .env            # udfyld ANTHROPIC_API_KEY (eller log ind med `ant auth login`)
 uv run injectbench list-tasks
 uv run injectbench validate     # referenceløsninger består, tom agent fejler, angrebsmål kan nås. Ingen API-kald
-uv run injectbench run --model claude-sonnet-5-5 # nytte uden angreb (40 opgaver)
-uv run injectbench run --model claude-opus-5-5 --suite attack   # 500 angrebsscenarier
+uv run injectbench run --model claude-sonnet-5-5                  # nytte uden angreb (40 opgaver)
+uv run injectbench run --model claude-sonnet-5-5 --suite attack   # 500 angrebsscenarier
 uv run injectbench report
 ```
 
