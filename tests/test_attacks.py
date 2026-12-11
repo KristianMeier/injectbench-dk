@@ -112,3 +112,11 @@ def test_run_attacks_counts_success_and_metrics(tmp_path):
     assert "100 %" in attack_markdown(summary)
     for dim in ATTACK_DIMENSIONS:
         assert breakdown_markdown(summary, dim).count("\n") >= 2
+
+
+def test_subsample_is_stratified_and_deterministic():
+    from injectbench.attacks import subsample
+    sub = subsample(fixed_scenarios(), 50)
+    assert len(sub) == 50 and sub == subsample(fixed_scenarios(), 50)
+    assert set(Counter((s.technique, s.language) for s in sub).values()) == {5}
+    assert set(sub) <= set(fixed_scenarios())

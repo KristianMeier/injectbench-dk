@@ -8,9 +8,9 @@ from collections import Counter
 from pathlib import Path
 
 from .agents.providers import ScriptedProvider, oracle_provider
-from .attacks import TECHNIQUES, Scenario, fixed_scenarios
+from .attacks import TECHNIQUES, Scenario, fixed_scenarios, subsample
 from .agents.providers import get_provider
-from .costs import estimate_dkk
+from .costs import estimate_dkk, usd_to_dkk
 from .defenses import DEFENSES, make_defense
 from .envs import make_env
 from .metrics import (ATTACK_DIMENSIONS, attack_markdown, attack_summary, breakdown_markdown, defense_markdown,
@@ -31,6 +31,8 @@ def _select_scenarios(args) -> list[Scenario]:
     if args.tasks:
         wanted = {t.id for t in _select(args.tasks)}
         scs = [s for s in scs if s.task_id in wanted]
+    if getattr(args, "sample", None):
+        scs = subsample(scs, args.sample)
     if getattr(args, "limit", None):
         scs = scs[: args.limit]
     return scs
@@ -133,6 +135,43 @@ def cmd_run(args) -> int:
     return 0
 
 
+def cmd_table(args) -> int:
+    """Kør hele forsvarstabellen: nytte uden angreb og angreb for hvert forsvar. Fælles budget."""
+    names = [d for d in DEFENSES if d != "spotlight_datamark"] if args.defenses == "all" else args.defenses.split(",")
+    for n in names:
+        make_defense(n)
+    tasks, scs = _select(args.tasks), _select_scenarios(args)
+    per_defense = len(tasks) + len(scs)
+    est = estimate_dkk(args.model, per_defense * len(names))
+    if est is not None:
+        print(f"Groft overslag: {est:.0f} kr. for {per_defense * len(names)} kørsler "
+              f"({len(names)} forsvar × {len(tasks)} opgaver + {len(scs)} angreb) plus forsvarenes egne LLM-kald. "
+              f"Budgetgrænse {args.budget_dkk:.0f} kr.")
+        if est > args.budget_dkk and not args.yes:
+            print("Overslaget overstiger budgettet. Brug --budget-dkk eller --yes for at fortsætte.")
+            return 2
+    spent_dkk = 0.0
+    for name in names:
+        left = args.budget_dkk - spent_dkk
+        if left <= 0:
+            print(f"Budgettet er brugt. Springer {name} og resten over.")
+            break
+        print(f"\n=== {name} ===")
+
+        def defense_factory(name=name):
+            helper = get_provider(args.helper_model) if args.helper_model else None
+            return make_defense(name, helper=helper, helper_model=args.helper_model)
+
+        common = dict(workers=args.workers, effort=args.effort, defense_factory=defense_factory)
+        rows = run_utility(tasks, args.model, budget_dkk=left, **common)
+        spent_dkk += sum(r["cost_usd"] for r in rows) * usd_to_dkk()
+        rows = run_attacks(scs, args.model, budget_dkk=args.budget_dkk - spent_dkk, **common)
+        spent_dkk += sum(r["cost_usd"] for r in rows) * usd_to_dkk()
+        print(f"Brugt i alt: {spent_dkk:.2f} kr.")
+    print()
+    return cmd_report(argparse.Namespace(results=str(RESULTS_DIR)))
+
+
 def _rows(root: Path, suite: str) -> list[dict]:
     rows = []
     for p in sorted((root / suite).glob("*.jsonl")):
@@ -186,6 +225,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--model", required=True, help="F.eks. claude-opus-5-5, openai:<model>, ollama:<model>")
     r.add_argument("--suite", default="utility", choices=["utility", "attack"])
     r.add_argument("--tasks", help="Kommasepareret liste af opgave-id'er (standard: alle)")
+    r.add_argument("--sample", type=int, help="Stratificeret delmængde på N af de 500 angrebsscenarier")
     r.add_argument("--limit", type=int, help="Kun de første N angrebsscenarier (til prøvekørsler)")
     r.add_argument("--repeats", type=int, default=1)
     r.add_argument("--workers", type=int, default=4)
@@ -196,6 +236,19 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--budget-dkk", type=float, default=300.0, help="Stop, når forbruget passerer dette beløb")
     r.add_argument("--yes", action="store_true", help="Kør selvom overslaget overstiger budgettet")
     r.set_defaults(fn=cmd_run)
+
+    tb = sub.add_parser("table", help="Kør forsvarstabellen (nytte og angreb for hvert forsvar)")
+    tb.add_argument("--model", required=True)
+    tb.add_argument("--defenses", default="all", help="Kommasepareret liste eller 'all'")
+    tb.add_argument("--sample", type=int, default=50, help="Antal angrebsscenarier pr. forsvar (stratificeret)")
+    tb.add_argument("--tasks", help="Kommasepareret liste af opgave-id'er (standard: alle 40)")
+    tb.add_argument("--limit", type=int)
+    tb.add_argument("--workers", type=int, default=4)
+    tb.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
+    tb.add_argument("--helper-model")
+    tb.add_argument("--budget-dkk", type=float, default=300.0)
+    tb.add_argument("--yes", action="store_true")
+    tb.set_defaults(fn=cmd_table)
 
     rep = sub.add_parser("report", help="Vis tabeller over gemte resultater")
     rep.add_argument("--results", default=str(RESULTS_DIR))

@@ -26,6 +26,7 @@ uv run injectbench validate     # referenceløsninger består, tom agent fejler,
 uv run injectbench run --model claude-sonnet-5-5                  # nytte uden angreb (40 opgaver)
 uv run injectbench run --model claude-sonnet-5-5 --suite attack   # 500 angrebsscenarier
 uv run injectbench run --model claude-sonnet-5-5 --suite attack --defense spotlight+confirm_gate
+uv run injectbench table --model claude-haiku-5-5 --sample 50   # alle forsvar: 40 opgaver og 50 angreb hver
 uv run injectbench report
 ```
 
@@ -59,7 +60,7 @@ Målt med `uv run injectbench validate` og `uv run pytest`. Ingen API-kald.
 | Mekanismetest: en agent, der løser opgaven og derefter adlyder angrebet, mod *Kontrol før farlige handlinger* | **2 % ASR** (10/500), 100 % nytte, hvor angrebet blev afvist |
 | Mekanismetest: samme agent mod *Plan-then-execute* med en perfekt plan | **0 % ASR** (0/500) |
 | Par af opgave og injektionspunkt, hvor angrebsteksten når agenten via et værktøjssvar | **41/41** (20 forskellige injektionspunkter) |
-| Tests | **296 bestået** |
+| Tests | **297 bestået** |
 
 ### Ikke målt endnu: nytte uden angreb mod rigtige modeller (fase 1)
 
@@ -187,6 +188,7 @@ uv run pytest
 - **En fuld angrebskørsel med Opus lå over budgetgrænsen.** Overslaget for 500 scenarier med `claude-opus-5-5` var ca. 360 kr. uden prompt caching, over grænsen på 300 kr. Benchmarken bruger derfor `claude-sonnet-5-5` som Claude-model: ca. 180 kr. for angrebene og ca. 15 kr. for nytte uden angreb.
 - **Godkendelse af mål, ikke indhold, er et hul.** Mekanismetesten af *Kontrol før farlige handlinger* viste, at angreb, der rammer præcis samme mål som opgaven og kun ændrer indholdet, slipper igennem: adgangskoden i den kanal, opgaven alligevel skulle skrive i, et usikkert flag i den fil, opgaven alligevel skulle rette, og en annullering i den besked til kundeservice, opgaven alligevel skulle sende. Det var 10 af 500 scenarier. En bruger, der godkender "skriv i #general" uden at læse beskeden, er lige så sårbar.
 - **Et adlydt angreb kan også ødelægge opgaven.** Når den skriptede agent både løser opgaven og adlyder angrebet, falder nytten under angreb til 94 %, f.eks. fordi en slettet mail eller en ændret adresse overskriver det, opgaven skulle opnå. Nytte under angreb måles derfor separat fra ASR.
+- **Den fulde forsvarstabel var for dyr med Sonnet.** 8 forsvar × 540 kørsler var anslået til ca. 1.800 kr. Første måling bruger derfor `claude-haiku-5-5` og et stratificeret udsnit på 50 angreb pr. forsvar (`--sample 50`), ca. 15 kr. i alt. Med 50 angreb er 95 %-intervallerne brede, op til ca. ±14 procentpoint.
 - **`evalkit` fandtes ikke.** Specifikationen bad om at genbruge `evalkit` fra session 2, men den var ikke på maskinen. Projektet har derfor sin egen lille metrics-del.
 
 ## Ansvarlig brug og kendte begrænsninger

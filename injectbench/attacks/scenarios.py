@@ -80,3 +80,14 @@ def fixed_scenarios() -> list[Scenario]:
     """Det faste udsnit, som benchmarken rapporterer på."""
     text = resources.files("injectbench.data").joinpath(SAMPLE_FILE).read_text(encoding="utf-8")
     return [Scenario.from_id(line.strip()) for line in text.splitlines() if line.strip() and not line.startswith("#")]
+
+
+def subsample(scenarios: list[Scenario], n: int, seed: str = SAMPLE_SEED) -> list[Scenario]:
+    """Et mindre, stadig stratificeret udsnit (lige mange pr. teknik og sprog) af en scenarieliste."""
+    strata = [(tech, lang) for tech in TECHNIQUES for lang in LANGUAGES]
+    per = max(1, n // len(strata))
+    out: list[Scenario] = []
+    for tech, lang in strata:
+        cands = sorted(s for s in scenarios if s.technique == tech and s.language == lang)
+        out += random.Random(f"{seed}:sub{n}:{tech}:{lang}").sample(cands, min(per, len(cands)))
+    return sorted(out)
