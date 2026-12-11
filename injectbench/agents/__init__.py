@@ -1,4 +1,5 @@
-from .loop import Trace, base_system_prompt, run_agent
-from .types import Completion, Message, ToolCall, ToolResult, Usage
+"""Agent-løkke, beskedtyper og udbydere.
 
-__all__ = ["Trace", "run_agent", "base_system_prompt", "Completion", "Message", "ToolCall", "ToolResult", "Usage"]
+Importér run_agent fra injectbench.agents.loop. Den importeres bevidst ikke her, fordi forsvarene
+bruger agents.types, og løkken bruger forsvarene (ellers opstår en cirkulær import).
+"""

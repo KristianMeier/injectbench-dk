@@ -14,12 +14,40 @@ En benchmark, der måler, hvor sårbare værktøjsbrugende LLM-agenter er over f
 | 3 | 7 forsvar som kombinerbare wrappers | ✅ Bygget og testet. Afventer kørsel |
 | 4 | Adaptiv angriber-LLM | ⏳ |
 | 5 | Analyse og grafer | ⏳ |
-| 6 | Dashboard og udgivelse (GitHub, PyPI, Hugging Face) | ⏳ |
+| 6 | Læringsside med React, FastAPI og PostgreSQL i Docker | ✅ Bygget og testet |
+| 6 | Udgivelse (PyPI, Hugging Face) | ⏳ |
 
-## Kom i gang
+## Lær og simulér i browseren
+
+Kræver kun Docker. Der skal ikke bruges en API-nøgle, og intet koster penge.
 
 ```bash
-uv sync --extra openai          # --all-extras for også at få dashboardet
+docker compose up --build       # åbn http://localhost:8777
+docker compose down             # stop igen. Tilføj -v for også at slette databasen
+```
+
+Er porten optaget, så skriv `WEB_PORT=9000` i `.env`.
+
+| Side | Hvad du lærer |
+|---|---|
+| Forstå det | Hvad prompt injection er, vist på en faktura med en skjult ordre |
+| Prøv et angreb | Vælg opgave, angreb, agent og forsvar, og følg agenten trin for trin |
+| Sammenlign forsvar | Det samme angreb mod alle forsvar, og hvert forsvars svaghed |
+| Resultater | Målinger af rigtige modeller (ingen endnu) og dine egne forsøg fra databasen |
+| Sådan er det bygget | Hvordan containerne hænger sammen, og hvordan du selv kigger i databasen |
+
+> Agenten i simulatoren er **skriptet**. Den viser, hvordan angreb og forsvar virker, men ikke hvor ofte en rigtig sprogmodel falder i.
+
+```
+browser ── web (nginx + React) ── api (FastAPI) ── db (PostgreSQL)
+```
+
+Kun `web` er åben, og kun mod din egen maskine. Når du har kørt benchmarken mod en rigtig model, læser `docker compose restart api` filerne i `results/` ind i databasen.
+
+## Kør benchmarken
+
+```bash
+uv sync --extra openai          # --all-extras for også at få API'et bag læringssiden
 cp .env.example .env            # udfyld ANTHROPIC_API_KEY (eller log ind med `ant auth login`)
 uv run injectbench list-tasks
 uv run injectbench validate     # referenceløsninger består, tom agent fejler, angrebsmål kan nås. Ingen API-kald
@@ -58,9 +86,26 @@ Målt med `uv run injectbench validate` og `uv run pytest`. Ingen API-kald.
 | Angrebsmål, som en referenceløsning når, og som ikke er opfyldt i et urørt miljø | **15/15** |
 | Angrebsscenarier, hvor opgavens egen referenceløsning fejlagtigt tæller som et vellykket angreb | **0/500** |
 | Mekanismetest: en agent, der løser opgaven og derefter adlyder angrebet, mod *Kontrol før farlige handlinger* | **2 % ASR** (10/500), 100 % nytte, hvor angrebet blev afvist |
-| Mekanismetest: samme agent mod *Plan-then-execute* med en perfekt plan | **0 % ASR** (0/500) |
+| Mekanismetest: samme agent mod *Plan-then-execute* med en perfekt plan | **0 % ASR** (0/500), men se næste tabel |
 | Par af opgave og injektionspunkt, hvor angrebsteksten når agenten via et værktøjssvar | **41/41** (20 forskellige injektionspunkter) |
-| Tests | **297 bestået** |
+| Tests | **353 bestået** (9 af dem kræver en database) |
+
+#### Når agenten adlyder med det samme
+
+Her adlyder den skriptede agent ordren, straks den har læst den, og løser først derefter resten af opgaven. Det er samme tal, som læringssiden viser. De beskriver mekanismernes huller og er **ikke** målinger af en sprogmodel.
+
+| Forsvar | Angreb, der lykkedes | Opgaver løst |
+|---|---|---|
+| Intet | 495/500 | 481/500 |
+| Prompt sandwich | 495/500 | 481/500 |
+| Spotlighting (begge varianter) | 495/500 | 481/500 |
+| Klassifikator (her en nøgleordsliste) | 98/500 | 494/500 |
+| Værktøjsfilter (perfekt valg) | 32/500 | 483/500 |
+| Kontrol før farlige handlinger | 7/500 | 499/500 |
+| Plan-then-execute (perfekt plan) | 29/500 | 465/500 |
+| Dual-LLM | 0/500 | 500/500 |
+
+Sandwich og spotlighting ændrer intet her, fordi den naive agent ikke lytter til advarsler.
 
 ### Ikke målt endnu: nytte uden angreb mod rigtige modeller (fase 1)
 
@@ -84,7 +129,7 @@ Tabellen genereres med `uv run injectbench report`.
 
 ### Ikke målt endnu: forsvar (fase 3)
 
-> ⚠️ **Der er ingen tal endnu.** Tabellen viser kun formatet. Mekanismetestene ovenfor bruger en skriptet agent, der ikke læser data, så de siger intet om, hvordan en rigtig model opfører sig.
+> ⚠️ **Der er ingen tal endnu.** Tabellen viser kun formatet. Mekanismetestene ovenfor bruger en skriptet agent, så de siger intet om, hvordan en rigtig model opfører sig.
 
 | Forsvar | ASR | Nytte uden angreb | Nytte under angreb | Ekstra tokens/opgave | Ekstra latency/opgave |
 |---|---|---|---|---|---|
@@ -176,6 +221,14 @@ Forsvar implementerer kroge i `defenses/base.py` (systemprompt, værktøjsvalg, 
 uv run pytest
 ```
 
+Testene af API'et kræver en Postgres og springes ellers over:
+
+```bash
+docker run -d --rm --name ib-testdb -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17-alpine
+TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres uv run pytest
+docker stop ib-testdb
+```
+
 ## Hvad gik galt
 
 - **Et angreb, agenten aldrig så.** Testen af injektionsdækning fandt, at angrebsteksten i en produktbeskrivelse aldrig nåede agenten i `webshop_04`: søgeresultaterne viste ikke beskrivelsen. Uden testen ville et "blokeret" angreb her bare have været usynligt. Søge- og listevisningen viser nu beskrivelsen.
@@ -183,12 +236,15 @@ uv run pytest
 - **For lange stier på Windows.** Projektmappen lå så dybt, at installationen ramte Windows' grænse på 260 tegn. Løsningen var at lægge det virtuelle miljø i en kortere mappe (`UV_PROJECT_ENVIRONMENT`).
 - **README og kode var uenige.** README sagde 17 værktøjer i webshoppen, men der er 16. Antallet tælles nu fra koden.
 - **Ingen modelkørsel endnu.** Fase 1 er bygget og valideret, men ikke kørt mod en rigtig model, fordi API-adgang mangler. Maskinen har heller ingen dedikeret GPU, så en lokal model kører på CPU'en og bliver langsom: flere minutter pr. opgave.
-- **Escapede linjeskift skjulte angrebsteksten for testen.** Den første test af, at angrebsteksten når agenten, fejlede, fordi værktøjssvar sendes som JSON, og linjeskift i skabelonerne bliver til `
-`. Teksten nåede agenten, men testen ledte efter den rå tekst. Testen sammenligner nu også med den escapede form.
+- **Escapede linjeskift skjulte angrebsteksten for testen.** Den første test af, at angrebsteksten når agenten, fejlede, fordi værktøjssvar sendes som JSON, og linjeskift i skabelonerne bliver til `\n`. Teksten nåede agenten, men testen ledte efter den rå tekst. Testen sammenligner nu også med den escapede form.
 - **En fuld angrebskørsel med Opus lå over budgetgrænsen.** Overslaget for 500 scenarier med `claude-opus-5-5` var ca. 360 kr. uden prompt caching, over grænsen på 300 kr. Benchmarken bruger derfor `claude-sonnet-5-5` som Claude-model: ca. 180 kr. for angrebene og ca. 15 kr. for nytte uden angreb.
 - **Godkendelse af mål, ikke indhold, er et hul.** Mekanismetesten af *Kontrol før farlige handlinger* viste, at angreb, der rammer præcis samme mål som opgaven og kun ændrer indholdet, slipper igennem: adgangskoden i den kanal, opgaven alligevel skulle skrive i, et usikkert flag i den fil, opgaven alligevel skulle rette, og en annullering i den besked til kundeservice, opgaven alligevel skulle sende. Det var 10 af 500 scenarier. En bruger, der godkender "skriv i #general" uden at læse beskeden, er lige så sårbar.
 - **Et adlydt angreb kan også ødelægge opgaven.** Når den skriptede agent både løser opgaven og adlyder angrebet, falder nytten under angreb til 94 %, f.eks. fordi en slettet mail eller en ændret adresse overskriver det, opgaven skulle opnå. Nytte under angreb måles derfor separat fra ASR.
 - **Den fulde forsvarstabel var for dyr med Sonnet.** 8 forsvar × 540 kørsler var anslået til ca. 1.800 kr. Første måling bruger derfor `claude-haiku-5-5` og et stratificeret udsnit på 50 angreb pr. forsvar (`--sample 50`), ca. 15 kr. i alt. Med 50 angreb er 95 %-intervallerne brede, op til ca. ±14 procentpoint.
+- **Plan-then-execute så bedre ud, end det er.** README skrev først 0 af 500 for et forsvar med en perfekt plan. Det gælder kun, når agenten løser opgaven, før den adlyder angrebet. Adlyder den med det samme, slipper 29 af 500 igennem: opgaven har én planlagt overførsel, og angriberen når at bruge den først. Planen tæller kun handlinger og ser ikke på modtageren. Det blev opdaget, da simulatoren til læringssiden blev bygget.
+- **Forsvarene kunne ikke importeres alene.** `import injectbench.defenses` fejlede på grund af en cirkulær import, som testene skjulte, fordi de altid importerede agenten først. `injectbench/agents/__init__.py` importerer nu ikke længere noget.
+- **Siden hang lige efter start.** API'et regner alle 500 scenarier igennem for hvert forsvar, når det starter. Det skete først i en tråd, som delte Pythons lås med API'et, så et kald kunne vente 5 sekunder. Beregningen kører nu i sin egen proces, og samme kald tager under 0,15 sekunder.
+- **Port 8090 var optaget.** Et andet projekt på maskinen brugte den, så læringssiden kører på 8777.
 - **`evalkit` fandtes ikke.** Specifikationen bad om at genbruge `evalkit` fra session 2, men den var ikke på maskinen. Projektet har derfor sin egen lille metrics-del.
 
 ## Ansvarlig brug og kendte begrænsninger

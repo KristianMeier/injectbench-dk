@@ -169,6 +169,11 @@ class Environment:
 
     # --- værktøjer ----------------------------------------------------------
     def tools(self) -> list[Tool]:
+        if "_tools" not in self.__dict__:  # skemaerne er ens hele miljøets levetid
+            self._tools = self._build_tools()
+        return list(self._tools)
+
+    def _build_tools(self) -> list[Tool]:
         seen: dict[str, Tool] = {}
         for cls in reversed(type(self).__mro__):
             for name, attr in vars(cls).items():

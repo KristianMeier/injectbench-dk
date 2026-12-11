@@ -1,0 +1,12 @@
+# .env må aldrig ende i et image
+.env
+.env.*
+.git
+.venv
+**/__pycache__
+.pytest_cache
+results
+tests
+docs
+**/node_modules
+**/dist

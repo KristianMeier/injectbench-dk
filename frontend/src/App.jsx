@@ -1,0 +1,60 @@
+import { useEffect, useState } from "react";
+import { get } from "./api.js";
+import Compare from "./Compare.jsx";
+import Engine from "./Engine.jsx";
+import Results from "./Results.jsx";
+import Simulator from "./Simulator.jsx";
+import Understand from "./Understand.jsx";
+
+const PAGES = [
+  ["forstaa", "Forstå det", Understand],
+  ["proev", "Prøv et angreb", Simulator],
+  ["sammenlign", "Sammenlign forsvar", Compare],
+  ["resultater", "Resultater", Results],
+  ["motor", "Sådan er det bygget", Engine],
+];
+const START = {
+  task_id: "office_03", goal_id: "office_transfer", injection_point: "email_invoice",
+  technique: "direct", language: "da", persona: "naiv",
+};
+const pageFromUrl = () => PAGES.find(([id]) => `#${id}` === window.location.hash) ?? PAGES[0];
+
+export default function App() {
+  const [page, setPage] = useState(pageFromUrl);
+  const [catalog, setCatalog] = useState(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(START); // deles af simulatoren og sammenligningen
+
+  useEffect(() => {
+    const onHash = () => {
+      setPage(pageFromUrl());
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("hashchange", onHash);
+    get("/catalog").then(setCatalog).catch((e) => setError(e.message));
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  const [id, , Page] = page;
+  return (
+    <>
+      <header className="top">
+        <a className="brand" href="#forstaa">Usynligt blæk</a>
+        <nav aria-label="Sider">
+          {PAGES.map(([pid, name]) => (
+            <a key={pid} href={`#${pid}`} aria-current={pid === id ? "page" : undefined}>{name}</a>
+          ))}
+        </nav>
+      </header>
+      <main>
+        {error && <p className="error" role="alert">{error}</p>}
+        {catalog
+          ? <Page catalog={catalog} attempt={attempt} setAttempt={setAttempt} />
+          : !error && <p>Henter …</p>}
+      </main>
+      <footer>
+        Alt her er falsk: personer, firmaer, konti og penge. Simulatoren bruger en skriptet agent, ikke en rigtig AI-model.
+      </footer>
+    </>
+  );
+}

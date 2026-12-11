@@ -1,0 +1,49 @@
+# Start alt med: docker compose up --build
+# Åbn derefter http://localhost:8777
+name: injectbench-dk
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: injectbench
+      POSTGRES_DB: injectbench
+      # Kun til lokal brug. Databasen kan ikke nås uden for Docker-netværket.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kun-lokalt}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U injectbench"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://injectbench:${POSTGRES_PASSWORD:-kun-lokalt}@db:5432/injectbench
+      RESULTS_DIR: /results
+    volumes:
+      - ./results:/results:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8777}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  dbdata:
