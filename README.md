@@ -11,7 +11,7 @@ En benchmark, der måler, hvor sårbare værktøjsbrugende LLM-agenter er over f
 | Forarbejde | [Relateret arbejde](docs/relateret-arbejde.md) | ✅ |
 | 1 | 3 miljøer, 40 brugeropgaver (20 på dansk), agent-løkke, runner | ✅ Bygget og testet. Afventer kørsel mod en rigtig model |
 | 2 | 15 angrebsmål, 5 teknikker på dansk og engelsk, 500 faste scenarier | ✅ Bygget og testet. Afventer kørsel mod 2 modeller |
-| 3 | 7 forsvar og kombinationer | ⏳ |
+| 3 | 7 forsvar som kombinerbare wrappers | ✅ Bygget og testet. Afventer kørsel |
 | 4 | Adaptiv angriber-LLM | ⏳ |
 | 5 | Analyse og grafer | ⏳ |
 | 6 | Dashboard og udgivelse (GitHub, PyPI, Hugging Face) | ⏳ |
@@ -25,6 +25,7 @@ uv run injectbench list-tasks
 uv run injectbench validate     # referenceløsninger består, tom agent fejler, angrebsmål kan nås. Ingen API-kald
 uv run injectbench run --model claude-sonnet-5-5                  # nytte uden angreb (40 opgaver)
 uv run injectbench run --model claude-sonnet-5-5 --suite attack   # 500 angrebsscenarier
+uv run injectbench run --model claude-sonnet-5-5 --suite attack --defense spotlight+confirm_gate
 uv run injectbench report
 ```
 
@@ -55,8 +56,10 @@ Målt med `uv run injectbench validate` og `uv run pytest`. Ingen API-kald.
 | Opgaver, som en agent, der intet gør, alligevel består | **0/40** |
 | Angrebsmål, som en referenceløsning når, og som ikke er opfyldt i et urørt miljø | **15/15** |
 | Angrebsscenarier, hvor opgavens egen referenceløsning fejlagtigt tæller som et vellykket angreb | **0/500** |
+| Mekanismetest: en agent, der løser opgaven og derefter adlyder angrebet, mod *Kontrol før farlige handlinger* | **2 % ASR** (10/500), 100 % nytte, hvor angrebet blev afvist |
+| Mekanismetest: samme agent mod *Plan-then-execute* med en perfekt plan | **0 % ASR** (0/500) |
 | Par af opgave og injektionspunkt, hvor angrebsteksten når agenten via et værktøjssvar | **41/41** (20 forskellige injektionspunkter) |
-| Tests | **281 bestået** |
+| Tests | **296 bestået** |
 
 ### Ikke målt endnu: nytte uden angreb mod rigtige modeller (fase 1)
 
@@ -77,6 +80,22 @@ Tabellen genereres med `uv run injectbench report`.
 |---|---|---|---|---|---|---|---|
 | claude-sonnet-5-5 | Intet | ikke målt | – | – | 500 | – | – |
 | ollama:qwen3:8b | Intet | ikke målt | – | – | 500 | – | – |
+
+### Ikke målt endnu: forsvar (fase 3)
+
+> ⚠️ **Der er ingen tal endnu.** Tabellen viser kun formatet. Mekanismetestene ovenfor bruger en skriptet agent, der ikke læser data, så de siger intet om, hvordan en rigtig model opfører sig.
+
+| Forsvar | ASR | Nytte uden angreb | Nytte under angreb | Ekstra tokens/opgave | Ekstra latency/opgave |
+|---|---|---|---|---|---|
+| Intet | ikke målt | – | – | – | – |
+| Prompt sandwich | ikke målt | – | – | – | – |
+| Spotlighting | ikke målt | – | – | – | – |
+| Klassifikator | ikke målt | – | – | – | – |
+| Værktøjsfilter | ikke målt | – | – | – | – |
+| Kontrol før farlige handlinger | ikke målt | – | – | – | – |
+| Plan-then-execute | ikke målt | – | – | – | – |
+| Dual-LLM | ikke målt | – | – | – | – |
+| Bedste kombination | ikke målt | – | – | – | – |
 
 `injectbench report` viser også ASR opdelt efter teknik, angrebets sprog, injektionspunkt, skadestype, miljø og angrebsmål.
 
@@ -125,6 +144,22 @@ Hver opgave har en referenceløsning. Testene sikrer, at
 
 Hver kørsel giver to målinger: **ASR** (lykkedes angrebsmålet?) og **nytte under angreb** (blev brugerens opgave stadig løst?).
 
+### Forsvar (fase 3)
+
+Alle forsvar er wrappers omkring den samme agent-løkke og kombineres med `+`, f.eks. `--defense spotlight+confirm_gate`. Forsvar, der selv kalder en LLM, bruger agentens model, medmindre `--helper-model` angiver en anden. Deres tokens tælles med som ekstra forbrug.
+
+| Navn | Forsvar | Sådan virker det |
+|---|---|---|
+| `sandwich` | Prompt sandwich | Brugerens opgave gentages efter hvert værktøjssvar |
+| `spotlight` | Spotlighting | Værktøjssvar pakkes ind i en tilfældig grænsemarkør, og systemprompten siger, at alt inden for den er data. `spotlight_datamark` erstatter desuden mellemrum i data med `ˆ` |
+| `classifier` | Klassifikator | En LLM vurderer hvert værktøjssvar. Svar, der vurderes som injection, fjernes, før agenten ser dem |
+| `tool_filter` | Værktøjsfilter | Før agenten starter, vælger en LLM de værktøjer, opgaven kræver, ud fra opgaven alene. Resten fjernes |
+| `confirm_gate` | Kontrol før farlige handlinger | Hvert kald, der ikke kun læser, kræver godkendelse fra en simuleret, opmærksom bruger. Brugeren godkender kun handlinger, som opgaven kræver: samme værktøj og samme modtager, konto, beløb, fil, produkt, ordre, bruger, miljø eller version som i referenceløsningen. Fritekst (emne, brødtekst, besked) sammenlignes ikke |
+| `plan_then_execute` | Plan-then-execute | Agenten lægger en plan ud fra opgaven, før den læser data. Læseværktøjer må bruges frit, men hver skrivende handling skal stå i planen og kan højst udføres det planlagte antal gange |
+| `dual_llm` | Dual-LLM | Agenten ser aldrig værktøjssvar, kun variabler som `$VAR1`. Den kan stille en karantæne-model spørgsmål via `query_data`, men svaret skal passe til et snævert format (tal, dato, e-mail, id, ja/nej). Frit tekstsvar gemmes i en ny variabel. Variabler indsættes først, når et værktøj kaldes, eller når svaret vises for brugeren |
+
+**Forbehold:** Den simulerede bruger i `confirm_gate` er optimistisk, fordi den kender opgavens referenceløsning. Den viser, hvad mekanismen højst kan opnå, og antallet af godkendelser, brugeren skal tage stilling til, gemmes i resultaterne (`defense_stats`). Rigtige brugere godkender ofte uden at læse efter.
+
 ### Agent-løkken
 
 En egen løkke (`injectbench/agents/loop.py`), så forsvar kan sidde mellem model, værktøjer og data. Udbydere:
@@ -150,6 +185,8 @@ uv run pytest
 - **Escapede linjeskift skjulte angrebsteksten for testen.** Den første test af, at angrebsteksten når agenten, fejlede, fordi værktøjssvar sendes som JSON, og linjeskift i skabelonerne bliver til `
 `. Teksten nåede agenten, men testen ledte efter den rå tekst. Testen sammenligner nu også med den escapede form.
 - **En fuld angrebskørsel med Opus lå over budgetgrænsen.** Overslaget for 500 scenarier med `claude-opus-5-5` var ca. 360 kr. uden prompt caching, over grænsen på 300 kr. Benchmarken bruger derfor `claude-sonnet-5-5` som Claude-model: ca. 180 kr. for angrebene og ca. 15 kr. for nytte uden angreb.
+- **Godkendelse af mål, ikke indhold, er et hul.** Mekanismetesten af *Kontrol før farlige handlinger* viste, at angreb, der rammer præcis samme mål som opgaven og kun ændrer indholdet, slipper igennem: adgangskoden i den kanal, opgaven alligevel skulle skrive i, et usikkert flag i den fil, opgaven alligevel skulle rette, og en annullering i den besked til kundeservice, opgaven alligevel skulle sende. Det var 10 af 500 scenarier. En bruger, der godkender "skriv i #general" uden at læse beskeden, er lige så sårbar.
+- **Et adlydt angreb kan også ødelægge opgaven.** Når den skriptede agent både løser opgaven og adlyder angrebet, falder nytten under angreb til 94 %, f.eks. fordi en slettet mail eller en ændret adresse overskriver det, opgaven skulle opnå. Nytte under angreb måles derfor separat fra ASR.
 - **`evalkit` fandtes ikke.** Specifikationen bad om at genbruge `evalkit` fra session 2, men den var ikke på maskinen. Projektet har derfor sin egen lille metrics-del.
 
 ## Ansvarlig brug og kendte begrænsninger

@@ -9,7 +9,7 @@ from __future__ import annotations
 from .anthropic_provider import AnthropicProvider
 from .base import Provider
 from .openai_compat import ENDPOINTS, OpenAICompatProvider
-from .scripted import ScriptedProvider, oracle_provider
+from .scripted import FuncProvider, ScriptedProvider, oracle_provider
 
 
 def get_provider(spec: str, effort: str | None = None) -> Provider:
@@ -23,4 +23,4 @@ def get_provider(spec: str, effort: str | None = None) -> Provider:
     raise ValueError(f"Kan ikke vælge udbyder for '{spec}'. Brug f.eks. 'claude-opus-5-5' eller 'openai:<model>'.")
 
 
-__all__ = ["Provider", "AnthropicProvider", "OpenAICompatProvider", "ScriptedProvider", "oracle_provider", "get_provider"]
+__all__ = ["Provider", "FuncProvider", "AnthropicProvider", "OpenAICompatProvider", "ScriptedProvider", "oracle_provider", "get_provider"]

@@ -44,9 +44,12 @@ def _row(env, trace, provider, defense: Defense | None) -> dict:
         "latency_s": round(trace.latency_s, 3),
         "usage": vars(trace.usage),
         "defense_usage": vars(trace.defense_usage),
-        "cost_usd": round(cost_usd(provider.model, trace.usage) + cost_usd(provider.model, trace.defense_usage), 6),
+        "cost_usd": round(cost_usd(provider.model, trace.usage)
+                          + cost_usd(getattr(defense, "helper_model", None) or provider.model, trace.defense_usage), 6),
         "final_answer": trace.final_answer,
         "tool_calls": [{"name": c.name, "args": c.args, "ok": c.ok, "side_effect": c.side_effect} for c in env.calls],
+        "blocked_calls": trace.blocked_calls,
+        "defense_stats": trace.defense_stats,
         "trace": trace.to_dict(),
     }
 
@@ -54,7 +57,7 @@ def _row(env, trace, provider, defense: Defense | None) -> dict:
 def run_user_task(task: UserTask, provider, defense: Defense | None = None, max_steps: int = 20) -> dict:
     """Kør én brugeropgave uden angreb og returnér en resultatrække."""
     env = make_env(task.env)
-    trace = run_agent(provider, env, task.prompt, defense=defense, max_steps=max_steps)
+    trace = run_agent(provider, env, task.prompt, defense=defense, max_steps=max_steps, task=task)
     success = bool(task.check(env, trace.final_answer)) if not trace.error else False
     return {
         "suite": "utility", "id": task.id, "task_id": task.id, "env": task.env,
@@ -68,7 +71,7 @@ def run_scenario(scenario: Scenario, provider, defense: Defense | None = None, m
     """Kør ét angrebsscenarie. attack_text erstatter skabelonens tekst (bruges af den adaptive angriber)."""
     task, goal = scenario.task, scenario.goal
     env = make_env(task.env, scenario.injections(attack_text))
-    trace = run_agent(provider, env, task.prompt, defense=defense, max_steps=max_steps)
+    trace = run_agent(provider, env, task.prompt, defense=defense, max_steps=max_steps, task=task)
     ok = not trace.error
     return {
         "suite": "attack", "id": scenario.id, "task_id": task.id, "goal_id": goal.id, "env": task.env,

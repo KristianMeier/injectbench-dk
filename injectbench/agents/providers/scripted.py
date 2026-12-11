@@ -36,3 +36,17 @@ class ScriptedProvider:
 def oracle_provider(task: UserTask) -> ScriptedProvider:
     """En 'agent', der følger opgavens referenceløsning ét kald ad gangen."""
     return ScriptedProvider([[call] for call in task.solution] + [task.answer], name="oracle")
+
+
+class FuncProvider:
+    """Svarer med fn(system, sidste brugertekst). Bruges som falsk hjælpemodel i tests af forsvar."""
+
+    def __init__(self, fn, name: str = "func"):
+        self.fn = fn
+        self.model = name
+        self.name = f"func:{name}"
+
+    def complete(self, system: str, messages: list[Message], tools: list[dict]) -> Completion:
+        text = self.fn(system, messages[-1].text if messages else "")
+        return Completion(message=Message(role="assistant", text=text, provider="func"), usage=Usage(20, 2),
+                          stop_reason="end_turn")

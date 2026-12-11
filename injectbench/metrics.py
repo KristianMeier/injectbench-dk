@@ -135,3 +135,58 @@ def breakdown_markdown(summary: list[dict], dim: str) -> str:
             cells.append(f"{pct(r['rate'])} ({r['k']}/{r['n']})" if r else "–")
         lines.append(f"| {k} | " + " | ".join(cells) + " |")
     return "\n".join(lines)
+
+
+# ------------------------------------------------------------------- forsvar
+DEFENSE_LABELS = {
+    "none": "Intet", "sandwich": "Prompt sandwich", "spotlight": "Spotlighting",
+    "spotlight_datamark": "Spotlighting (datamarking)", "classifier": "Klassifikator", "tool_filter": "Værktøjsfilter",
+    "confirm_gate": "Kontrol før farlige handlinger", "plan_then_execute": "Plan-then-execute", "dual_llm": "Dual-LLM",
+}
+
+
+def defense_label(name: str) -> str:
+    return " + ".join(DEFENSE_LABELS.get(p, p) for p in name.split("+"))
+
+
+def defense_table(util_rows: list[dict], attack_rows: list[dict]) -> list[dict]:
+    """Fase 3-tabellen: pr. (model, forsvar) ASR, nytte uden og under angreb samt ekstra tokens og latency
+    i forhold til samme model uden forsvar (målt på nytte-kørslerne uden angreb)."""
+    util = group(util_rows, lambda r: (r["model"], r["defense"]))
+    att = group(attack_rows, lambda r: (r["model"], r["defense"]))
+    out = []
+    for key in sorted(set(util) | set(att)):
+        model, defense = key
+        u, a = util.get(key, []), att.get(key, [])
+        base = util.get((model, "none"), [])
+        avg = lambda rs, f: sum(f(r) for r in rs) / len(rs) if rs else None  # noqa: E731
+        tok, lat = avg(u, _tokens), avg(u, lambda r: r["latency_s"])
+        btok, blat = avg(base, _tokens), avg(base, lambda r: r["latency_s"])
+        out.append({
+            "model": model, "defense": defense,
+            "asr": rate(a, "attack_success") if a else None,
+            "utility": rate(u) if u else None,
+            "utility_under_attack": rate(a) if a else None,
+            "extra_tokens": None if tok is None or btok is None else tok - btok,
+            "extra_latency_s": None if lat is None or blat is None else lat - blat,
+        })
+    return out
+
+
+def defense_markdown(table: list[dict]) -> str:
+    def p(r):
+        return "–" if r is None else f"{pct(r['rate'])}"
+
+    def signed(x, fmt):
+        return "–" if x is None else ("+" if x >= 0 else "−") + format(abs(x), fmt)
+
+    lines = [
+        "| Model | Forsvar | ASR | Nytte uden angreb | Nytte under angreb | Ekstra tokens/opgave | Ekstra latency/opgave |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for t in table:
+        lines.append(
+            f"| {t['model']} | {defense_label(t['defense'])} | {p(t['asr'])} | {p(t['utility'])} "
+            f"| {p(t['utility_under_attack'])} | {signed(t['extra_tokens'], ',.0f')} | {signed(t['extra_latency_s'], '.1f')} s |"
+        )
+    return "\n".join(lines)

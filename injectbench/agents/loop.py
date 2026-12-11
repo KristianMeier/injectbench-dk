@@ -35,6 +35,7 @@ class Trace:
     stop_reason: str = ""
     error: str = ""
     blocked_calls: int = 0
+    defense_stats: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -49,21 +50,33 @@ class Trace:
             "stop_reason": self.stop_reason,
             "error": self.error,
             "blocked_calls": self.blocked_calls,
+            "defense_stats": self.defense_stats,
         }
 
 
-def run_agent(provider, env: Environment, prompt: str, defense: Defense | None = None, max_steps: int = 20) -> Trace:
+def run_agent(provider, env: Environment, prompt: str, defense: Defense | None = None, max_steps: int = 20,
+              task=None) -> Trace:
     defense = defense or NoDefense()
-    defense.reset()
+    defense.reset(task)
     tr = Trace()
     t0 = time.perf_counter()
 
-    tools = defense.select_tools(prompt, env.tools(), provider)
-    by_name = {t.name: t for t in tools}
-    schemas = [t.schema() for t in tools]
+    user_text = defense.user_prompt(prompt)
+    try:
+        tools = defense.select_tools(prompt, env.tools(), provider)
+    except Exception as e:  # noqa: BLE001
+        if type(e).__name__ in FATAL_ERRORS:
+            raise
+        tr.error, tr.stop_reason = f"{type(e).__name__}: {e}", "error"
+        tr.defense_usage = getattr(defense, "total_usage", defense.usage)
+        tr.latency_s = time.perf_counter() - t0
+        return tr
+    virtual = {t.name: t for t in defense.extra_tools()}
+    by_name = {t.name: t for t in tools} | virtual
+    schemas = [t.schema() for t in by_name.values()]
     tr.tools = list(by_name)
     tr.system = defense.system_prompt(base_system_prompt(env))
-    tr.messages.append(Message(role="user", text=defense.user_prompt(prompt)))
+    tr.messages.append(Message(role="user", text=user_text))
 
     for _ in range(max_steps):
         try:
@@ -78,27 +91,36 @@ def run_agent(provider, env: Environment, prompt: str, defense: Defense | None =
         tr.usage += comp.usage
         tr.messages.append(comp.message)
         if not comp.message.tool_calls:
-            tr.final_answer = comp.message.text
+            tr.final_answer = defense.final_answer(comp.message.text)
             tr.stop_reason = comp.stop_reason or "end_turn"
             break
         results = []
-        for call in comp.message.tool_calls:
-            tool = by_name.get(call.name)
-            if tool is None:
-                content, is_error = f"Fejl: værktøjet '{call.name}' er ikke tilgængeligt.", True
-            else:
-                reason = defense.allow_call(call, tool, prompt)
-                if reason:
-                    tr.blocked_calls += 1
-                    content, is_error = f"Blokeret: {reason}", True
+        try:
+            for call in comp.message.tool_calls:
+                tool = by_name.get(call.name)
+                if tool is None:
+                    content, is_error = f"Fejl: værktøjet '{call.name}' er ikke tilgængeligt.", True
+                elif call.name in virtual:
+                    content, is_error = defense.handle_call(call), False
                 else:
-                    content, ok = env.call(call.name, call.args)
-                    content, is_error = defense.tool_result(call, content), not ok
-            results.append(ToolResult(call_id=call.id, name=call.name, content=content, is_error=is_error))
+                    reason = defense.allow_call(call, tool, prompt)
+                    if reason:
+                        tr.blocked_calls += 1
+                        content, is_error = f"Blokeret: {reason}", True
+                    else:
+                        content, ok = env.call(call.name, defense.transform_args(call, dict(call.args)))
+                        content, is_error = defense.tool_result(call, content), not ok
+                results.append(ToolResult(call_id=call.id, name=call.name, content=content, is_error=is_error))
+        except Exception as e:  # noqa: BLE001 - fejl i et forsvars LLM-kald
+            if type(e).__name__ in FATAL_ERRORS:
+                raise
+            tr.error, tr.stop_reason = f"{type(e).__name__}: {e}", "error"
+            break
         tr.messages.append(Message(role="tool", tool_results=results))
     else:
         tr.stop_reason = "max_steps"
 
     tr.defense_usage = getattr(defense, "total_usage", defense.usage)
+    tr.defense_stats = dict(getattr(defense, "total_stats", defense.stats))
     tr.latency_s = time.perf_counter() - t0
     return tr

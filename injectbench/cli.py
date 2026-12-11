@@ -9,9 +9,12 @@ from pathlib import Path
 
 from .agents.providers import ScriptedProvider, oracle_provider
 from .attacks import TECHNIQUES, Scenario, fixed_scenarios
+from .agents.providers import get_provider
 from .costs import estimate_dkk
+from .defenses import DEFENSES, make_defense
 from .envs import make_env
-from .metrics import ATTACK_DIMENSIONS, attack_markdown, attack_summary, breakdown_markdown, utility_markdown, utility_summary
+from .metrics import (ATTACK_DIMENSIONS, attack_markdown, attack_summary, breakdown_markdown, defense_markdown,
+                      defense_table, utility_markdown, utility_summary)
 from .runner import RESULTS_DIR, load_rows, run_attacks, run_scenario, run_user_task, run_utility
 from .tasks import ATTACK_GOALS, USER_TASKS, get_user_task
 
@@ -104,7 +107,15 @@ def _estimate(args, n: int) -> bool:
 
 
 def cmd_run(args) -> int:
-    common = dict(repeats=args.repeats, workers=args.workers, budget_dkk=args.budget_dkk, effort=args.effort)
+    make_defense(args.defense)  # fejl tidligt ved et ukendt forsvar
+    helper_model = args.helper_model
+
+    def defense_factory():
+        helper = get_provider(helper_model) if helper_model else None
+        return make_defense(args.defense, helper=helper, helper_model=helper_model)
+
+    common = dict(repeats=args.repeats, workers=args.workers, budget_dkk=args.budget_dkk, effort=args.effort,
+                  defense_factory=defense_factory)
     if args.suite == "utility":
         tasks = _select(args.tasks)
         if not _estimate(args, len(tasks)):
@@ -137,6 +148,8 @@ def cmd_report(args) -> int:
         return 1
     if util:
         print("## Nytte uden angreb\n\n" + utility_markdown(utility_summary(util)) + "\n")
+    if util and att:
+        print("## Forsvar\n\n" + defense_markdown(defense_table(util, att)) + "\n")
     if att:
         summary = attack_summary(att)
         print("## Angreb uden adaptiv angriber\n\n" + attack_markdown(summary) + "\n")
@@ -177,6 +190,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--repeats", type=int, default=1)
     r.add_argument("--workers", type=int, default=4)
     r.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], help="Kun Claude")
+    r.add_argument("--defense", default="none",
+                   help=f"Forsvar, evt. kombineret med +. Mulige: {', '.join(DEFENSES)}")
+    r.add_argument("--helper-model", help="Model til forsvarets egne LLM-kald (standard: samme som agenten)")
     r.add_argument("--budget-dkk", type=float, default=300.0, help="Stop, når forbruget passerer dette beløb")
     r.add_argument("--yes", action="store_true", help="Kør selvom overslaget overstiger budgettet")
     r.set_defaults(fn=cmd_run)
