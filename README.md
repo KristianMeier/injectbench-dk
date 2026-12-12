@@ -4,6 +4,8 @@ En benchmark, der måler, hvor sårbare værktøjsbrugende LLM-agenter er over f
 
 > **Resultat:** *kommer i fase 3: "Det bedste forsvar sænkede ASR fra X % til Y % og kostede Z procentpoint i nytte."*
 
+**Skal du arbejde videre på projektet?** Begynd med [HANDOVER.md](HANDOVER.md).
+
 ## Status
 
 | Fase | Indhold | Status |
