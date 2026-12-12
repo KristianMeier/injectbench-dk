@@ -22,28 +22,31 @@ from . import db
 log = logging.getLogger("uvicorn.error")
 
 
-def _compute_mechanisms(url: str) -> None:
-    """Regn den skriptede agent igennem på alle 500 scenarier og gem tallene."""
-    pool = db.make_pool(url)
-    for name in DEFENSES:
-        db.save_mechanism(pool, mechanism_matrix(defenses=[name])[0])
-    pool.close()
+def _mechanism_rows(path: str) -> dict[str, dict]:
+    """Gemte tal, der er regnet med den nuværende kode."""
+    sql = "select defense, persona, n, attacks, tasks_solved from mechanism_results where code_version = ?"
+    return {r["defense"]: r for r in db.query(path, sql, [db.code_version()])}
 
 
-def _start_mechanisms(url: str) -> None:
+def _compute_mechanisms(path: str) -> None:
+    """Regn den skriptede agent igennem på alle 500 scenarier for de forsvar, der mangler tal."""
+    for name in DEFENSES.keys() - _mechanism_rows(path).keys():
+        db.save_mechanism(path, mechanism_matrix(defenses=[name])[0])
+
+
+def _start_mechanisms(path: str) -> None:
     """Beregningen får sin egen proces. I en tråd ville den blokere API'et i flere sekunder ad gangen."""
-    multiprocessing.get_context("spawn").Process(target=_compute_mechanisms, args=(url,), daemon=True).start()
+    if DEFENSES.keys() - _mechanism_rows(path).keys():
+        multiprocessing.get_context("spawn").Process(target=_compute_mechanisms, args=(path,), daemon=True).start()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    url = os.environ["DATABASE_URL"]
-    app.state.pool = pool = db.make_pool(url)
-    db.setup(pool)
-    log.info("Importerede %d modelkørsler", db.import_results(pool, Path(os.environ.get("RESULTS_DIR", "results"))))
-    _start_mechanisms(url)
+    app.state.db = path = os.environ.get("DATABASE_PATH", "data/injectbench.db")
+    db.setup(path)
+    log.info("Importerede %d modelkørsler", db.import_results(path, Path(os.environ.get("RESULTS_DIR", "results"))))
+    _start_mechanisms(path)
     yield
-    pool.close()
 
 
 app = FastAPI(title="injectbench-dk", lifespan=lifespan, docs_url="/api/docs", redoc_url=None,
@@ -72,17 +75,17 @@ def _simulate(**kw) -> dict:
 
 @app.get("/api/health")
 def health(request: Request) -> dict:
-    db.query(request.app.state.pool, "select 1 as ok")
+    db.query(request.app.state.db, "select 1 as ok")
     return {"ok": True}
 
 
 @app.get("/api/catalog")
 def catalog(request: Request) -> dict:
-    pool = request.app.state.pool
+    path = request.app.state.db
     return {
-        "tasks": db.query(pool, "select * from tasks order by env, id"),
-        "goals": db.query(pool, "select * from attack_goals order by env, id"),
-        "scenario_count": db.query(pool, "select count(*) as n from scenarios")[0]["n"],
+        "tasks": db.query(path, "select * from tasks order by env, id"),
+        "goals": db.query(path, "select * from attack_goals order by env, id"),
+        "scenario_count": db.query(path, "select count(*) as n from scenarios")[0]["n"],
         "injection_points": {name: env.injection_points for name, env in ENVIRONMENTS.items()},
         "techniques": TECHNIQUES, "personas": PERSONAS,
         "defenses": {d: DEFENSE_LABELS[d] for d in DEFENSES},
@@ -92,7 +95,7 @@ def catalog(request: Request) -> dict:
 @app.post("/api/simulate")
 def run_simulation(body: SimulationRequest, request: Request) -> dict:
     result = _simulate(**body.model_dump())
-    return {"id": db.save_simulation(request.app.state.pool, result), **result}
+    return {"id": db.save_simulation(request.app.state.db, result), **result}
 
 
 @app.post("/api/compare")
@@ -105,14 +108,14 @@ def compare(body: Attempt) -> list[dict]:
 
 @app.get("/api/mechanisms")
 def mechanisms(request: Request) -> dict:
-    rows = {r["defense"]: r for r in db.query(request.app.state.pool, "select * from mechanism_results")}
+    rows = _mechanism_rows(request.app.state.db)
     return {"complete": len(rows) == len(DEFENSES), "rows": [rows[d] for d in DEFENSES if d in rows]}
 
 
 @app.get("/api/simulations")
 def simulations(request: Request) -> list[dict]:
     return db.query(
-        request.app.state.pool,
+        request.app.state.db,
         """select s.*, t.prompt, g.summary as goal from simulations s
            join tasks t on t.id = s.task_id left join attack_goals g on g.id = s.goal_id
            order by s.id desc limit 20""",
@@ -121,6 +124,6 @@ def simulations(request: Request) -> list[dict]:
 
 @app.get("/api/results")
 def results(request: Request) -> dict:
-    rows = [r["data"] for r in db.query(request.app.state.pool, "select data from model_runs")]
+    rows = [r["data"] for r in db.query(request.app.state.db, "select data from model_runs")]
     table = defense_table([r for r in rows if r["suite"] == "utility"], [r for r in rows if r["suite"] == "attack"])
     return {"runs": len(rows), "cost_usd": sum(r["cost_usd"] for r in rows), "table": table}

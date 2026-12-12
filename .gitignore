@@ -1,10 +1,14 @@
+# Nøgler
 .env
+
+# Lokale mapper. Alt kører i Docker, så de behøver slet ikke at findes
 .venv/
-__pycache__/
-*.pyc
-.pytest_cache/
+node_modules/
 dist/
 build/
+__pycache__/
 *.egg-info/
-results/raw/
-node_modules/
+.pytest_cache/
+
+# SQLites midlertidige fil, mens der skrives
+*.db-journal

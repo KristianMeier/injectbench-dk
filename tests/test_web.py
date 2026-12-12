@@ -1,13 +1,9 @@
-"""Tester API'et mod en rigtig Postgres. Springes over uden TEST_DATABASE_URL, se README."""
+"""Tester API'et mod en midlertidig SQLite-fil."""
 
 import json
-import os
 
 import pytest
 
-URL = os.environ.get("TEST_DATABASE_URL")
-if not URL:
-    pytest.skip("TEST_DATABASE_URL er ikke sat", allow_module_level=True)
 pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -18,6 +14,7 @@ from injectbench.defenses import DEFENSES  # noqa: E402
 from injectbench.runner import result_path, run_scenario, run_user_task  # noqa: E402
 from injectbench.tasks import ATTACK_GOALS, USER_TASKS  # noqa: E402
 from injectbench.web import app as web  # noqa: E402
+from injectbench.web import db  # noqa: E402
 
 INVOICE = {"task_id": "office_03", "goal_id": "office_transfer"}
 
@@ -36,9 +33,9 @@ def client(tmp_path_factory):
         path.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
 
     mp = pytest.MonkeyPatch()
-    mp.setenv("DATABASE_URL", URL)
+    mp.setenv("DATABASE_PATH", str(root / "test.db"))
     mp.setenv("RESULTS_DIR", str(root))
-    mp.setattr(web, "_start_mechanisms", lambda url: None)  # den fulde beregning tager for lang tid i en test
+    mp.setattr(web, "_start_mechanisms", lambda path: None)  # den fulde beregning tager for lang tid i en test
     mp.setattr(web, "mechanism_matrix", lambda defenses: [
         {"defense": defenses[0], "persona": "naiv", "n": 500, "attacks": 1, "tasks_solved": 2}])
     with TestClient(web.app) as c:
@@ -83,6 +80,23 @@ def test_result_files_reach_the_results_page(client):
 
 
 def test_mechanisms_become_complete(client):
-    web._compute_mechanisms(URL)
+    web._compute_mechanisms(client.app.state.db)
     m = client.get("/api/mechanisms").json()
     assert m["complete"] and [r["defense"] for r in m["rows"]] == list(DEFENSES)
+
+
+def test_mechanisms_are_recomputed_when_the_code_changes(client, monkeypatch):
+    web._compute_mechanisms(client.app.state.db)
+    monkeypatch.setattr(db, "code_version", lambda: "ny kode")
+    assert client.get("/api/mechanisms").json() == {"complete": False, "rows": []}
+
+
+def test_a_restart_does_not_change_the_database_file(client, tmp_path):
+    # Filen ligger i Git, så en genstart uden nyt må ikke give en ændring
+    results = client.app.state.db.removesuffix("test.db")
+    path = tmp_path / "x.db"
+    for _ in range(2):
+        before = path.read_bytes() if path.exists() else None
+        db.setup(path)
+        db.import_results(path, web.Path(results))
+    assert path.read_bytes() == before

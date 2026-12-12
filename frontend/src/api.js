@@ -4,7 +4,7 @@ async function request(path, options) {
   try {
     res = await fetch(`/api${path}`, options);
   } catch {
-    throw new Error("Siden kan ikke få fat i API'et. Tjek med 'docker compose ps', at alle tre containere kører.");
+    throw new Error("Siden kan ikke få fat i API'et. Tjek med 'docker compose ps', at begge containere kører.");
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

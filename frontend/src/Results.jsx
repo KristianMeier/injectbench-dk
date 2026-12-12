@@ -35,7 +35,7 @@ export default function Results({ catalog }) {
         {real?.runs === 0 && (
           <div className="empty">
             <p><strong>Ingen rigtig model er målt endnu.</strong> Når der ligger en API-nøgle i .env, måler du med:</p>
-            <pre>uv run injectbench table --model openrouter:anthropic/claude-haiku-5.5 --sample 50 --effort low</pre>
+            <pre>docker compose run --rm bench table --model openrouter:anthropic/claude-haiku-5.5 --sample 50 --effort low</pre>
             <p>Det koster cirka 15 kr. Læs derefter resultaterne ind i databasen:</p>
             <pre>docker compose restart api</pre>
           </div>

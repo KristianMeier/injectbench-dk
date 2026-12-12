@@ -1,15 +1,15 @@
-# API'et: Python, benchmarken og FastAPI
+# Ét image til API'et, benchmarken og testene
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 
 # Pakkerne først, så de kun hentes igen, når uv.lock ændrer sig
 COPY pyproject.toml uv.lock .python-version ./
-RUN uv sync --frozen --no-dev --extra web --no-install-project
+RUN uv sync --frozen --all-extras --no-install-project
 
 COPY README.md ./
 COPY injectbench ./injectbench
-RUN uv sync --frozen --no-dev --extra web
+RUN uv sync --frozen --all-extras
 
 RUN useradd --create-home app
 USER app

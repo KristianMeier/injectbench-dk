@@ -2,7 +2,7 @@ const PARTS = [
   ["Din browser", "", "Viser siden og sender dine valg."],
   ["web", "nginx og React", "Leverer de færdige filer og sender alt under /api videre."],
   ["api", "Python og FastAPI", "Kører simulatoren og forsvarene. Det er samme kode som i benchmarken."],
-  ["db", "PostgreSQL", "Gemmer kataloget, dine forsøg og resultater fra rigtige modeller."],
+  ["injectbench.db", "SQLite", "En fil i mappen data. Gemmer dine forsøg og resultater fra rigtige modeller."],
 ];
 const FILES = [
   ["injectbench/envs", "De tre falske verdener og deres værktøjer"],
@@ -23,7 +23,8 @@ const WORDS = [
   ["Nytte", "Andelen af brugerens opgaver, agenten løser."],
   ["Container", "Et lukket miljø med et program og alt, det skal bruge. Docker starter og stopper dem."],
   ["Image", "Den færdige pakke, som en container startes fra. Den bygges ud fra en Dockerfile."],
-  ["Volume", "Et lager uden for containeren. Derfor overlever databasen en genstart."],
+  ["Volume", "En mappe, som containeren deler med din computer. Derfor overlever databasen, at containeren slettes."],
+  ["SQLite", "En database i én fil. Den kræver ingen server og kan ligge i Git sammen med koden."],
 ];
 const SQL = `select defense, count(*) as forsoeg,
        count(*) filter (where attack_success) as lykkedes
@@ -36,24 +37,25 @@ export default function Engine() {
       <h1>Sådan er det bygget</h1>
       <section>
         <h2>Vejen, dit klik tager</h2>
-        <p>Når du trykker “Kør forsøget”, går beskeden gennem tre containere og tilbage igen.</p>
+        <p>Når du trykker “Kør forsøget”, går beskeden gennem to containere og ned i en databasefil. Svaret kommer samme vej tilbage.</p>
         <ol className="path">
           {PARTS.map(([name, tech, what]) => (
             <li key={name}><strong>{name}</strong>{tech && <span>{tech}</span>}<p>{what}</p></li>
           ))}
         </ol>
-        <p>Kun <code>web</code> kan nås fra din maskine. Databasen kan kun nås fra de andre containere.</p>
+        <p>
+          Kun <code>web</code> kan nås fra din maskine. Databasen er en almindelig fil i projektet, så du kan slette alt i
+          Docker uden at miste noget.
+        </p>
       </section>
       <section>
         <h2>Kig selv i databasen</h2>
-        <p>Åbn en terminal i projektmappen, og start databasens egen klient:</p>
-        <pre>docker compose exec db psql -U injectbench</pre>
-        <p>Spørg så, hvor mange af dine forsøg der lykkedes for hvert forsvar:</p>
-        <pre>{SQL}</pre>
         <p>
-          Skriv <code>\dt</code> for at se alle tabeller og <code>\q</code> for at gå ud. Du kan prøve API'et
-          på <a href="/api/docs">/api/docs</a>.
+          Åbn filen <code>data/injectbench.db</code> i et gratis program som DB Browser for SQLite. Her er en forespørgsel,
+          der viser, hvor mange af dine forsøg der lykkedes for hvert forsvar:
         </p>
+        <pre>{SQL}</pre>
+        <p>Du kan også prøve API'et direkte på <a href="/api/docs">/api/docs</a>.</p>
       </section>
       <section>
         <h2>Hvor koden ligger</h2>

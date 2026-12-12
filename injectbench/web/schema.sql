@@ -1,4 +1,4 @@
--- Databasen bag læringssiden. Køres ved hver start; alt er "if not exists", så data bevares.
+-- Databasen bag læringssiden (SQLite). Køres ved hver start; alt er "if not exists", så data bevares.
 
 -- Kataloget: kopieres fra Python-koden ved start, så det kan undersøges med SQL.
 create table if not exists tasks (
@@ -7,7 +7,7 @@ create table if not exists tasks (
     language  text not null,
     kind      text not null,              -- den mest vidtgående handling, opgaven kræver
     prompt    text not null,
-    injection_points text[] not null      -- steder, agenten læser undervejs
+    injection_points json not null        -- steder, agenten læser undervejs
 );
 
 create table if not exists attack_goals (
@@ -30,8 +30,8 @@ create table if not exists scenarios (    -- de 500 faste angreb
 
 -- Hvert forsøg i simulatoren gemmes her.
 create table if not exists simulations (
-    id              bigint generated always as identity primary key,
-    created_at      timestamptz not null default now(),
+    id              integer primary key,
+    created_at      text not null default (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     task_id         text not null references tasks (id),
     goal_id         text references attack_goals (id),   -- null = uden angreb
     injection_point text,
@@ -49,7 +49,8 @@ create table if not exists mechanism_results (
     persona      text not null,
     n            integer not null,
     attacks      integer not null,
-    tasks_solved integer not null
+    tasks_solved integer not null,
+    code_version text not null            -- tallene regnes om, når koden bag dem ændrer sig
 );
 
 -- Rigtige modelkørsler, importeret fra results/*.jsonl. Tom, indtil benchmarken er kørt.
@@ -61,7 +62,7 @@ create table if not exists model_runs (
     repeat   integer not null,
     success  boolean not null,
     attack_success boolean,
-    cost_usd double precision not null,
-    data     jsonb not null,              -- hele rækken uden samtalen
+    cost_usd real not null,
+    data     json not null,               -- hele rækken uden samtalen
     primary key (suite, model, defense, run_id, repeat)
 );

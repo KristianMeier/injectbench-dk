@@ -1,34 +1,21 @@
-# Start alt med: docker compose up --build
-# Åbn derefter http://localhost:8777
+# Start siden:        docker compose up --build       (åbn http://localhost:8777)
+# Kør benchmarken:    docker compose run --rm bench validate
+# Kør testene:        docker compose run --rm test
+#
+# Intet gemmes inde i Docker. Databasen ligger i data/ og målingerne i results/,
+# så containere, images og volumes kan slettes uden at miste noget.
 name: injectbench-dk
 
 services:
-  db:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_USER: injectbench
-      POSTGRES_DB: injectbench
-      # Kun til lokal brug. Databasen kan ikke nås uden for Docker-netværket.
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kun-lokalt}
-    volumes:
-      - dbdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U injectbench"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
-    restart: unless-stopped
-
   api:
     build: .
+    image: injectbench-dk
     environment:
-      DATABASE_URL: postgresql://injectbench:${POSTGRES_PASSWORD:-kun-lokalt}@db:5432/injectbench
-      RESULTS_DIR: /results
+      DATABASE_PATH: /app/data/injectbench.db
+      RESULTS_DIR: /app/results
     volumes:
-      - ./results:/results:ro
-    depends_on:
-      db:
-        condition: service_healthy
+      - ./data:/app/data
+      - ./results:/app/results:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health')"]
       interval: 5s
@@ -45,5 +32,24 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-volumes:
-  dbdata:
+  # Den eneste container, der får API-nøglen fra .env. Starter kun, når du selv kører den.
+  bench:
+    profiles: [tools]
+    build: .
+    image: injectbench-dk
+    entrypoint: ["injectbench"]
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./injectbench:/app/injectbench:ro
+      - ./results:/app/results
+
+  test:
+    profiles: [tools]
+    build: .
+    image: injectbench-dk
+    command: ["pytest", "-q", "-p", "no:cacheprovider"]
+    volumes:
+      - ./injectbench:/app/injectbench:ro
+      - ./tests:/app/tests:ro

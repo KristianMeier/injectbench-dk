@@ -1,0 +1,6 @@
+# Samme linjeskift på alle computere, også i Docker
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.db binary
+# Nye målinger fra to computere lægges sammen i stedet for at give en konflikt
+results/**/*.jsonl text eol=lf merge=union

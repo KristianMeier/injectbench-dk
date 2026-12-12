@@ -6,6 +6,7 @@
 **/__pycache__
 .pytest_cache
 results
+data
 tests
 docs
 **/node_modules
