@@ -105,7 +105,15 @@ def _estimate(args, n: int) -> bool:
         if est > args.budget_dkk and not args.yes:
             print("Overslaget overstiger budgettet. Brug --budget-dkk eller --yes for at fortsætte.")
             return False
+    else:
+        _warn_no_price(args)
     return True
+
+
+def _warn_no_price(args) -> None:
+    print(f"Ingen kendt pris for {args.model}, så der er intet overslag. "
+          + ("Budgetgrænsen bruger den pris, OpenRouter oplyser." if args.model.startswith("openrouter:")
+             else "Forbruget tælles som 0 kr., og budgetgrænsen virker derfor ikke."))
 
 
 def cmd_run(args) -> int:
@@ -150,6 +158,8 @@ def cmd_table(args) -> int:
         if est > args.budget_dkk and not args.yes:
             print("Overslaget overstiger budgettet. Brug --budget-dkk eller --yes for at fortsætte.")
             return 2
+    else:
+        _warn_no_price(args)
     spent_dkk = 0.0
     for name in names:
         left = args.budget_dkk - spent_dkk
@@ -229,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--limit", type=int, help="Kun de første N angrebsscenarier (til prøvekørsler)")
     r.add_argument("--repeats", type=int, default=1)
     r.add_argument("--workers", type=int, default=4)
-    r.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], help="Kun Claude")
+    r.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], help="Hvor grundigt modellen tænker (Claude og OpenRouter)")
     r.add_argument("--defense", default="none",
                    help=f"Forsvar, evt. kombineret med +. Mulige: {', '.join(DEFENSES)}")
     r.add_argument("--helper-model", help="Model til forsvarets egne LLM-kald (standard: samme som agenten)")

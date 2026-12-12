@@ -19,7 +19,7 @@ def get_provider(spec: str, effort: str | None = None) -> Provider:
     if vendor == "anthropic":
         return AnthropicProvider(model, effort=effort)
     if vendor in ENDPOINTS:
-        return OpenAICompatProvider(vendor, model)
+        return OpenAICompatProvider(vendor, model, effort=effort)
     raise ValueError(f"Kan ikke vælge udbyder for '{spec}'. Brug f.eks. 'claude-opus-5-5' eller 'openai:<model>'.")
 
 

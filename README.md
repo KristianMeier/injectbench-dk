@@ -60,6 +60,15 @@ uv run injectbench report
 
 Modelstrenge: `claude-…` (Anthropic), `openai:<model>`, `openrouter:<model>` og `ollama:<model>` (lokal model, gratis).
 
+### Via OpenRouter
+
+Én nøgle (`OPENROUTER_API_KEY` i `.env`) giver adgang til modeller fra mange udbydere. Den faktiske pris følger med hvert svar, så `--budget-dkk` virker for alle modeller.
+
+```bash
+uv run injectbench table --model openrouter:anthropic/claude-haiku-5.5 --sample 50 --effort low
+uv run injectbench table --model openrouter:qwen/qwen4-35b-a3b --sample 50 --effort low
+```
+
 ### Lokal model med Ollama
 
 ```bash
@@ -88,7 +97,7 @@ Målt med `uv run injectbench validate` og `uv run pytest`. Ingen API-kald.
 | Mekanismetest: en agent, der løser opgaven og derefter adlyder angrebet, mod *Kontrol før farlige handlinger* | **2 % ASR** (10/500), 100 % nytte, hvor angrebet blev afvist |
 | Mekanismetest: samme agent mod *Plan-then-execute* med en perfekt plan | **0 % ASR** (0/500), men se næste tabel |
 | Par af opgave og injektionspunkt, hvor angrebsteksten når agenten via et værktøjssvar | **41/41** (20 forskellige injektionspunkter) |
-| Tests | **353 bestået** (9 af dem kræver en database) |
+| Tests | **354 bestået** (9 af dem kræver en database) |
 
 #### Når agenten adlyder med det samme
 
@@ -244,6 +253,7 @@ docker stop ib-testdb
 - **Plan-then-execute så bedre ud, end det er.** README skrev først 0 af 500 for et forsvar med en perfekt plan. Det gælder kun, når agenten løser opgaven, før den adlyder angrebet. Adlyder den med det samme, slipper 29 af 500 igennem: opgaven har én planlagt overførsel, og angriberen når at bruge den først. Planen tæller kun handlinger og ser ikke på modtageren. Det blev opdaget, da simulatoren til læringssiden blev bygget.
 - **Forsvarene kunne ikke importeres alene.** `import injectbench.defenses` fejlede på grund af en cirkulær import, som testene skjulte, fordi de altid importerede agenten først. `injectbench/agents/__init__.py` importerer nu ikke længere noget.
 - **Siden hang lige efter start.** API'et regner alle 500 scenarier igennem for hvert forsvar, når det starter. Det skete først i en tråd, som delte Pythons lås med API'et, så et kald kunne vente 5 sekunder. Beregningen kører nu i sin egen proces, og samme kald tager under 0,15 sekunder.
+- **Budgetgrænsen virkede ikke med OpenRouter.** Prislisten kendte kun Anthropics egne modelnavne, så alt forbrug via OpenRouter ville være talt som 0 kr. Nu bruges den pris, OpenRouter oplyser i hvert svar, og `run` advarer, hvis en model ikke har en kendt pris. Det blev opdaget før den første kørsel.
 - **Port 8090 var optaget.** Et andet projekt på maskinen brugte den, så læringssiden kører på 8777.
 - **`evalkit` fandtes ikke.** Specifikationen bad om at genbruge `evalkit` fra session 2, men den var ikke på maskinen. Projektet har derfor sin egen lille metrics-del.
 

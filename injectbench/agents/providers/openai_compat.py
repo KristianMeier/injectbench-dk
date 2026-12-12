@@ -31,6 +31,8 @@ def to_api_messages(system: str, messages: list[Message]) -> list[dict]:
                      "function": {"name": c.name, "arguments": json.dumps(c.args, ensure_ascii=False)}}
                     for c in m.tool_calls
                 ]
+            if m.raw:  # OpenRouter: modellens tankegang sendes uændret tilbage sammen med værktøjskaldene
+                d["reasoning_details"] = m.raw
             out.append(d)
         elif m.role == "tool":
             for r in m.tool_results:
@@ -47,7 +49,7 @@ def to_api_tools(tools: list[dict]) -> list[dict]:
 
 
 class OpenAICompatProvider:
-    def __init__(self, vendor: str, model: str, client=None, max_tokens: int = 4096):
+    def __init__(self, vendor: str, model: str, client=None, max_tokens: int = 4096, effort: str | None = None):
         if vendor not in ENDPOINTS:
             raise ValueError(f"Ukendt udbyder '{vendor}'. Kendte: {sorted(ENDPOINTS)}")
         if client is None:
@@ -64,12 +66,15 @@ class OpenAICompatProvider:
         self.vendor = vendor
         self.model = model
         self.max_tokens = max_tokens
+        self.effort = effort
         self.name = f"{vendor}:{model}"
 
     def complete(self, system: str, messages: list[Message], tools: list[dict]) -> Completion:
         kwargs: dict = {"model": self.model, "messages": to_api_messages(system, messages), "max_tokens": self.max_tokens}
         if tools:
             kwargs["tools"] = to_api_tools(tools)
+        if self.effort and self.vendor == "openrouter":
+            kwargs["extra_body"] = {"reasoning": {"effort": self.effort}}
         resp = self.client.chat.completions.create(**kwargs)
         choice = resp.choices[0]
         calls = []
@@ -80,6 +85,8 @@ class OpenAICompatProvider:
                 args = {"__invalid_json__": tc.function.arguments}
             calls.append(ToolCall(id=tc.id, name=tc.function.name, args=args if isinstance(args, dict) else {}))
         u = resp.usage
-        usage = Usage(input_tokens=getattr(u, "prompt_tokens", 0) or 0, output_tokens=getattr(u, "completion_tokens", 0) or 0)
-        msg = Message(role="assistant", text=choice.message.content or "", tool_calls=calls, provider=self.vendor)
+        usage = Usage(input_tokens=getattr(u, "prompt_tokens", 0) or 0, output_tokens=getattr(u, "completion_tokens", 0) or 0,
+                      reported_usd=getattr(u, "cost", None) or 0.0)
+        msg = Message(role="assistant", text=choice.message.content or "", tool_calls=calls, provider=self.vendor,
+                      raw=getattr(choice.message, "reasoning_details", None))
         return Completion(message=msg, usage=usage, stop_reason=choice.finish_reason or "")

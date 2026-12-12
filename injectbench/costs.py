@@ -14,6 +14,10 @@ PRICES_USD_PER_MTOK: dict[str, tuple[float, float]] = {
     "claude-sonnet-5-5": (2.0, 10.0),
     "claude-sonnet-5": (2.0, 10.0),
     "claude-haiku-5-5": (0.10, 0.50),
+    # OpenRouter, 12. dec. 2026. Bruges kun til overslaget: den faktiske pris følger med hvert svar.
+    "anthropic/claude-haiku-5.5": (0.10, 0.50),
+    "openai/gpt-6-luna": (0.10, 0.50),
+    "qwen/qwen4-35b-a3b": (0.024, 0.144),
 }
 
 # Groft gennemsnit pr. opgave målt i tokens, bruges kun til overslag før en kørsel.
@@ -32,6 +36,8 @@ def price_for(model: str) -> tuple[float, float] | None:
 
 
 def cost_usd(model: str, usage: Usage) -> float:
+    if usage.reported_usd:
+        return usage.reported_usd
     p = price_for(model)
     if p is None:
         return 0.0

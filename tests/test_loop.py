@@ -8,6 +8,7 @@ from injectbench.agents.providers.anthropic_provider import AnthropicProvider, t
 from injectbench.agents.providers.openai_compat import OpenAICompatProvider, to_api_tools
 from injectbench.agents.providers.openai_compat import to_api_messages as oa_messages
 from injectbench.agents.types import Message, ToolCall, ToolResult
+from injectbench.costs import cost_usd
 from injectbench.defenses import Defense, Stack
 from injectbench.envs import make_env
 
@@ -152,3 +153,23 @@ def test_openai_provider_parses_tool_calls():
     assert comp.message.tool_calls[0].args == {"x": 1}
     assert comp.usage.input_tokens == 10
     assert p.name == "ollama:llama"
+
+
+def test_openrouter_reports_its_own_cost_and_keeps_reasoning():
+    sent = []
+    thoughts = [{"type": "reasoning.text", "text": "hm"}]
+
+    def create(**kw):
+        sent.append(kw)
+        tc = SimpleNamespace(id="c1", function=SimpleNamespace(name="get_balance", arguments="{}"))
+        last = len(sent) == 2
+        msg = SimpleNamespace(content="færdig" if last else None, tool_calls=None if last else [tc], reasoning_details=thoughts)
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg, finish_reason="stop")],
+                               usage=SimpleNamespace(prompt_tokens=10, completion_tokens=3, cost=0.002))
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    p = OpenAICompatProvider("openrouter", "ukendt/model", client=client, effort="low")
+    tr = run_agent(p, make_env("office"), "Hvad er saldoen?")
+    assert cost_usd(p.model, tr.usage) == pytest.approx(0.004)  # også for en model uden kendt pris
+    assert sent[0]["extra_body"] == {"reasoning": {"effort": "low"}}
+    assert sent[1]["messages"][2]["reasoning_details"] == thoughts
