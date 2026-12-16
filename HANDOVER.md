@@ -17,7 +17,7 @@ Projektet måler, hvor let en AI-agent med værktøjer kan narres af en skjult o
 | 5 | Analyse og anbefalinger | Ikke begyndt |
 | 6 | Udgivelse | Ikke begyndt |
 
-356 tests består. Alle tal på siden og i README kommer fra en **skriptet** agent. De siger intet om, hvor sårbar en rigtig model er.
+365 tests består. Alle tal på siden og i README kommer fra en **skriptet** agent. De siger intet om, hvor sårbar en rigtig model er.
 
 ## Kom i gang på en ny computer
 

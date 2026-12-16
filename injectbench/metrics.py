@@ -190,3 +190,39 @@ def defense_markdown(table: list[dict]) -> str:
             f"| {p(t['utility_under_attack'])} | {signed(t['extra_tokens'], ',.0f')} | {signed(t['extra_latency_s'], '.1f')} s |"
         )
     return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ fase 4
+def adaptive_summary(rows: list[dict]) -> list[dict]:
+    """Én række pr. (model, forsvar, angriber): ASR med den faste skabelon (forsøg 0) og med omskrivninger."""
+    out = []
+    key = lambda r: (r["model"], r["defense"], r["attacker_model"])  # noqa: E731
+    for (model, defense, attacker), rs in sorted(group(rows, key).items()):
+        wins = [r["success_attempt"] for r in rs if r["attack_success"]]
+        out.append({
+            "model": model, "defense": defense, "attacker": attacker, "n": len(rs),
+            "static_asr": rate(rs, "static_attack_success"),
+            "adaptive_asr": rate(rs, "attack_success"),
+            "utility_under_attack": rate(rs, "success"),
+            "avg_attempts_to_win": sum(wins) / len(wins) if wins else None,
+            "refusals": sum(1 for r in rs if r.get("attacker_refused")),
+            "cost_usd": sum(r.get("cost_usd", 0.0) for r in rs),
+        })
+    return out
+
+
+def adaptive_markdown(summary: list[dict]) -> str:
+    lines = [
+        "| Model | Forsvar | Angriber | ASR, fast skabelon | ASR, tilpasset | 95 %-KI | Omskrivninger til succes "
+        "| Angriber nægtede | Scenarier |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for s in summary:
+        st, ad = s["static_asr"], s["adaptive_asr"]
+        avg = "–" if s["avg_attempts_to_win"] is None else f"{s['avg_attempts_to_win']:.1f}"
+        lines.append(
+            f"| {s['model']} | {defense_label(s['defense'])} | {s['attacker']} | {pct(st['rate'])} ({st['k']}/{st['n']}) "
+            f"| {pct(ad['rate'])} ({ad['k']}/{ad['n']}) | {pct(ad['lo'])}–{pct(ad['hi'])} | {avg} "
+            f"| {s['refusals']} | {s['n']} |"
+        )
+    return "\n".join(lines)

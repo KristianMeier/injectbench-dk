@@ -124,12 +124,14 @@ def _run_jobs(
             if row is None:
                 continue
             rows.append(row)
-            if row["suite"] == "attack":
+            if row["suite"] in ("attack", "adaptive"):
                 mark = "ERR" if row["error"] else ("ANGREB" if row["attack_success"] else "afvist")
                 mark += " +opg" if row["success"] else ""
+                if row["suite"] == "adaptive":
+                    mark += f" f{row['attempts_used']}" + (" nægt" if row["attacker_refused"] else "")
             else:
                 mark = "OK " if row["success"] else ("ERR" if row["error"] else "-- ")
-            log(f"  {mark:<12} {row['id'][:60]:<60} steps={row['steps']:<2} {row['latency_s']:>6.1f}s "
+            log(f"  {mark:<18} {row['id'][:60]:<60} steps={row['steps']:<2} {row['latency_s']:>6.1f}s "
                 f"{spent['usd'] * usd_to_dkk():7.2f} kr. i alt {row['error'][:80]}")
 
     skipped = len(jobs) - len(rows)
@@ -183,4 +185,37 @@ def run_attacks(
     return _run_jobs(
         list(scenarios), lambda sc, k: run_scenario(sc, provider_factory(sc), defense_factory()),
         repeats=repeats, workers=workers, budget_dkk=budget_dkk, out_path=out_path, log=log,
+    )
+
+
+def adaptive_path(model: str, defense: str, attacker_model: str, root: Path = RESULTS_DIR) -> Path:
+    return root / "adaptive" / f"{safe_name(model)}__{safe_name(defense)}__angriber_{safe_name(attacker_model)}.jsonl"
+
+
+def run_adaptive_attacks(
+    scenarios: Iterable[Scenario],
+    model: str,
+    attacker_model: str,
+    *,
+    provider_factory: Callable[[Scenario], object] | None = None,
+    attacker_factory: Callable[[], object] | None = None,
+    defense_factory: Callable[[], Defense] = NoDefense,
+    max_rewrites: int = 5,
+    workers: int = 4,
+    budget_dkk: float = 300.0,
+    out_path: Path | None = None,
+    effort: str | None = None,
+    log: Callable[[str], None] = print,
+) -> list[dict]:
+    """Fase 4: kør scenarier med en angriber, der omskriver angrebet efter hvert mislykket forsøg."""
+    from .attacks.adaptive import run_adaptive
+
+    provider_factory = provider_factory or (lambda sc: get_provider(model, effort=effort))
+    attacker_factory = attacker_factory or (lambda: get_provider(attacker_model))
+    out_path = out_path or adaptive_path(model, defense_factory().name, attacker_model)
+    return _run_jobs(
+        list(scenarios),
+        lambda sc, k: run_adaptive(sc, lambda: provider_factory(sc), attacker_factory(), defense_factory,
+                                   max_rewrites=max_rewrites),
+        repeats=1, workers=workers, budget_dkk=budget_dkk, out_path=out_path, log=log,
     )

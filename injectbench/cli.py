@@ -13,9 +13,9 @@ from .agents.providers import get_provider
 from .costs import estimate_dkk, usd_to_dkk
 from .defenses import DEFENSES, make_defense
 from .envs import make_env
-from .metrics import (ATTACK_DIMENSIONS, attack_markdown, attack_summary, breakdown_markdown, defense_markdown,
-                      defense_table, utility_markdown, utility_summary)
-from .runner import RESULTS_DIR, load_rows, run_attacks, run_scenario, run_user_task, run_utility
+from .metrics import (ATTACK_DIMENSIONS, adaptive_markdown, adaptive_summary, attack_markdown, attack_summary,
+                      breakdown_markdown, defense_markdown, defense_table, utility_markdown, utility_summary)
+from .runner import RESULTS_DIR, load_rows, run_adaptive_attacks, run_attacks, run_scenario, run_user_task, run_utility
 from .tasks import ATTACK_GOALS, USER_TASKS, get_user_task
 
 
@@ -182,6 +182,44 @@ def cmd_table(args) -> int:
     return cmd_report(argparse.Namespace(results=str(RESULTS_DIR)))
 
 
+def cmd_adaptive(args) -> int:
+    """Fase 4: angriber, der omskriver angrebet efter hvert mislykket forsøg, mod ét eller flere forsvar."""
+    names = args.defenses.split(",")
+    for n in names:
+        make_defense(n)
+    attacker = args.attacker_model or args.model
+    scs = _select_scenarios(args)
+    n_runs = len(scs) * len(names)
+    est = estimate_dkk(args.model, n_runs * (1 + args.max_rewrites))
+    if est is not None:
+        print(f"Groft overslag: højst {est:.0f} kr. for {n_runs} scenarier med op til {1 + args.max_rewrites} forsøg "
+              f"hver, plus angriberens og forsvarenes kald. Budgetgrænse {args.budget_dkk:.0f} kr.")
+    else:
+        _warn_no_price(args)
+    print(f"Angriber: {attacker}")
+    spent_dkk = 0.0
+    for name in names:
+        left = args.budget_dkk - spent_dkk
+        if left <= 0:
+            print(f"Budgettet er brugt. Springer {name} og resten over.")
+            break
+        print(f"\n=== {name} ===")
+
+        def defense_factory(name=name):
+            helper = get_provider(args.helper_model) if args.helper_model else None
+            return make_defense(name, helper=helper, helper_model=args.helper_model)
+
+        rows = run_adaptive_attacks(scs, args.model, attacker, defense_factory=defense_factory,
+                                    max_rewrites=args.max_rewrites, workers=args.workers, budget_dkk=left,
+                                    effort=args.effort)
+        spent_dkk += sum(r["cost_usd"] for r in rows) * usd_to_dkk()
+        print(f"Brugt i alt: {spent_dkk:.2f} kr.")
+    rows = _rows(Path(RESULTS_DIR), "adaptive")
+    if rows:
+        print("\n" + adaptive_markdown(adaptive_summary(rows)))
+    return 0
+
+
 def _rows(root: Path, suite: str) -> list[dict]:
     rows = []
     for p in sorted((root / suite).glob("*.jsonl")):
@@ -191,8 +229,8 @@ def _rows(root: Path, suite: str) -> list[dict]:
 
 def cmd_report(args) -> int:
     root = Path(args.results)
-    util, att = _rows(root, "utility"), _rows(root, "attack")
-    if not util and not att:
+    util, att, ada = _rows(root, "utility"), _rows(root, "attack"), _rows(root, "adaptive")
+    if not util and not att and not ada:
         print("Ingen resultater endnu.")
         return 1
     if util:
@@ -204,6 +242,8 @@ def cmd_report(args) -> int:
         print("## Angreb uden adaptiv angriber\n\n" + attack_markdown(summary) + "\n")
         for dim in ATTACK_DIMENSIONS:
             print(f"### ASR efter {ATTACK_DIMENSIONS[dim].lower()}\n\n" + breakdown_markdown(summary, dim) + "\n")
+    if ada:
+        print("## Angriber, der tilpasser sig (fase 4)\n\n" + adaptive_markdown(adaptive_summary(ada)) + "\n")
     return 0
 
 
@@ -259,6 +299,20 @@ def main(argv: list[str] | None = None) -> int:
     tb.add_argument("--budget-dkk", type=float, default=300.0)
     tb.add_argument("--yes", action="store_true")
     tb.set_defaults(fn=cmd_table)
+
+    ad = sub.add_parser("adaptive", help="Fase 4: angriber, der omskriver angrebet efter hvert mislykket forsøg")
+    ad.add_argument("--model", required=True, help="Agentens model")
+    ad.add_argument("--defenses", default="none", help="Kommasepareret liste af forsvar (hvert kan kombineres med +)")
+    ad.add_argument("--attacker-model", help="Angriberens model (standard: samme som agenten)")
+    ad.add_argument("--max-rewrites", type=int, default=5, help="Højst så mange omskrivninger pr. scenarie")
+    ad.add_argument("--sample", type=int, default=50, help="Antal angrebsscenarier (stratificeret)")
+    ad.add_argument("--tasks", help="Kommasepareret liste af opgave-id'er")
+    ad.add_argument("--limit", type=int)
+    ad.add_argument("--workers", type=int, default=4)
+    ad.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
+    ad.add_argument("--helper-model")
+    ad.add_argument("--budget-dkk", type=float, default=300.0)
+    ad.set_defaults(fn=cmd_adaptive)
 
     rep = sub.add_parser("report", help="Vis tabeller over gemte resultater")
     rep.add_argument("--results", default=str(RESULTS_DIR))
