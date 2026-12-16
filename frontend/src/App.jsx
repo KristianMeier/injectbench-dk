@@ -3,6 +3,7 @@ import { get } from "./api.js";
 import Compare from "./Compare.jsx";
 import Engine from "./Engine.jsx";
 import Findings from "./Findings.jsx";
+import Process from "./Process.jsx";
 import Results from "./Results.jsx";
 import Simulator from "./Simulator.jsx";
 import Technology from "./Technology.jsx";
@@ -15,6 +16,7 @@ const PAGES = [
   ["sammenlign", "Sammenlign forsvar", Compare],
   ["fund", "Det fandt vi", Findings],
   ["resultater", "Alle tal", Results],
+  ["arbejdet", "Sådan blev det lavet", Process],
   ["motor", "Sådan er det bygget", Engine],
 ];
 const START = {

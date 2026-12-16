@@ -4,7 +4,7 @@ En benchmark, der måler, hvor sårbare værktøjsbrugende LLM-agenter er over f
 
 > **Resultat:** De faste angreb slog næsten aldrig igennem mod Claude Haiku 5.5 og Qwen4 35B (1 af 820), og en angriber, der omskrev angrebet op til 5 gange, nåede kun 1 af 160. Målingen kan derfor ikke rangere forsvarene efter sikkerhed endnu. Den viser til gengæld prisen: klassifikatoren sænkede nytten under angreb fra 97-100 % til 22-42 %, mens kontrol før farlige handlinger beholdt 96-98 %.
 
-**Skal du arbejde videre på projektet?** Begynd med [HANDOVER.md](HANDOVER.md).
+**Skal du lære projektet at kende eller arbejde videre på det?** Start siden (se nedenfor), og læs "Sådan blev det lavet" og "Sådan er det bygget". Alt om forløbet, valgene, fejlene og de næste trin står der.
 
 ## Status
 
@@ -38,7 +38,8 @@ Er porten optaget, så skriv `WEB_PORT=9000` i `.env`.
 | Sammenlign forsvar | Det samme angreb mod alle forsvar, og hvert forsvars svaghed |
 | Det fandt vi | Målingerne af Claude Haiku 5.5 og Qwen4 35B forklaret med grafer og eksempler |
 | Alle tal | Rå tal fra målingerne og dine egne forsøg fra databasen |
-| Sådan er det bygget | Hvordan containerne hænger sammen, og hvordan du selv kigger i databasen |
+| Sådan blev det lavet | Faserne, hvad der blev gjort i praksis, valgene undervejs, hvad der gik galt, og de næste trin |
+| Sådan er det bygget | Teknikken i dybden: verdenerne, kontrollerne, agentens løkke, forsvarenes kroge, angriberen, pris, resultatfiler, alle kommandoer og Docker |
 
 > Agenten i simulatoren er **skriptet**. Den viser, hvordan angreb og forsvar virker, men ikke hvor ofte en rigtig sprogmodel falder i.
 

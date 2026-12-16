@@ -265,3 +265,24 @@ button.link { border: 0; padding: 0; background: none; color: var(--violet); fon
 }
 .tile.wide { margin: 1.25rem 0; max-width: 60rem; border-color: var(--broke); }
 .tile.wide strong { font-size: 1.75rem; }
+
+/* Indholdsfortegnelse og forløb */
+.toc { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; margin: 1rem 0 0; padding: 0.9rem 1.1rem; background: var(--sheet); }
+.toc a { text-decoration: none; font-weight: 600; }
+.toc a:hover { text-decoration: underline; }
+.timeline { list-style: none; padding: 0; margin: 1.25rem 0; counter-reset: s; max-width: 60rem; }
+.timeline li { counter-increment: s; position: relative; padding: 0 0 1.5rem 2.75rem; border-left: 3px solid var(--line); margin-left: 0.9rem; }
+.timeline li::before {
+  content: counter(s); position: absolute; left: -0.95rem; top: 0; width: 1.75rem; height: 1.75rem; border-radius: 50%;
+  background: var(--violet); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 0.9rem;
+}
+.timeline li:last-child { border-color: transparent; }
+.timeline h3 { font-size: 1.15rem; line-height: 1.75rem; }
+.timeline p { margin: 0.4rem 0; }
+.mistakes { max-width: 60rem; margin-top: 1rem; }
+.mistakes details { background: var(--sheet); margin-bottom: 0.5rem; padding: 0.75rem 1.1rem; border-left: 4px solid var(--broke); }
+.mistakes summary { font-weight: 700; color: var(--ink); font-size: 1rem; }
+.mistakes p { margin: 0.5rem 0 0; }
+.next { padding-left: 1.3rem; max-width: 68ch; }
+.next li { margin: 0.6rem 0; }
+section[id^="motor-"], #motor-docker { scroll-margin-top: 1rem; }
