@@ -2,7 +2,7 @@
 
 En benchmark, der måler, hvor sårbare værktøjsbrugende LLM-agenter er over for prompt injection, og hvor godt forskellige forsvar virker. Den måler både på **sikkerhed** (blokerede angreb) og på **nytte** (løser agenten stadig opgaven?). Alle værktøjer er falske og kører i hukommelsen. Intet rettes mod rigtige systemer eller personer.
 
-> **Resultat:** *kommer i fase 3: "Det bedste forsvar sænkede ASR fra X % til Y % og kostede Z procentpoint i nytte."*
+> **Resultat:** De faste angreb slog næsten aldrig igennem mod Claude Haiku 5.5 og Qwen4 35B (1 af 820), og en angriber, der omskrev angrebet op til 5 gange, nåede kun 1 af 80. Målingen kan derfor ikke rangere forsvarene efter sikkerhed endnu. Den viser til gengæld prisen: klassifikatoren sænkede nytten under angreb fra 97-100 % til 22-42 %, mens kontrol før farlige handlinger beholdt 96-98 %.
 
 **Skal du arbejde videre på projektet?** Begynd med [HANDOVER.md](HANDOVER.md).
 
@@ -11,10 +11,10 @@ En benchmark, der måler, hvor sårbare værktøjsbrugende LLM-agenter er over f
 | Fase | Indhold | Status |
 |---|---|---|
 | Forarbejde | [Relateret arbejde](docs/relateret-arbejde.md) | ✅ |
-| 1 | 3 miljøer, 40 brugeropgaver (20 på dansk), agent-løkke, runner | ✅ Bygget og testet. Afventer kørsel mod en rigtig model |
-| 2 | 15 angrebsmål, 5 teknikker på dansk og engelsk, 500 faste scenarier | ✅ Bygget og testet. Afventer kørsel mod 2 modeller |
-| 3 | 7 forsvar som kombinerbare wrappers | ✅ Bygget og testet. Afventer kørsel |
-| 4 | Angriber, der tilpasser sig (op til 5 omskrivninger pr. angreb) | ✅ Bygget og testet. Afventer kørsel mod de 3 bedste forsvar |
+| 1 | 3 miljøer, 40 brugeropgaver (20 på dansk), agent-løkke, runner | ✅ Målt på Claude Haiku 5.5 og Qwen4 35B |
+| 2 | 15 angrebsmål, 5 teknikker på dansk og engelsk, 500 faste scenarier | ✅ Målt (50 angreb pr. forsvar) |
+| 3 | 7 forsvar som kombinerbare wrappers | ✅ Målt |
+| 4 | Angriber, der tilpasser sig (op til 5 omskrivninger pr. angreb) | 🟡 Målt for intet forsvar og spotlighting. To forsvar mangler (nøglens grænse) |
 | 5 | Analyse og grafer | ⏳ |
 | 6 | Læringsside med React, FastAPI og SQLite i Docker | ✅ Bygget og testet |
 | 6 | Udgivelse (PyPI, Hugging Face) | ⏳ |
@@ -33,9 +33,11 @@ Er porten optaget, så skriv `WEB_PORT=9000` i `.env`.
 | Side | Hvad du lærer |
 |---|---|
 | Forstå det | Hvad prompt injection er, vist på en faktura med en skjult ordre |
+| Teknologien | Agentens løkke trin for trin, hvor hvert forsvar griber ind, hvordan der måles, og hvor sikre tallene er |
 | Prøv et angreb | Vælg opgave, angreb, agent og forsvar, og følg agenten trin for trin |
 | Sammenlign forsvar | Det samme angreb mod alle forsvar, og hvert forsvars svaghed |
-| Resultater | Målinger af rigtige modeller (ingen endnu) og dine egne forsøg fra databasen |
+| Det fandt vi | Målingerne af Claude Haiku 5.5 og Qwen4 35B forklaret med grafer og eksempler |
+| Alle tal | Rå tal fra målingerne og dine egne forsøg fra databasen |
 | Sådan er det bygget | Hvordan containerne hænger sammen, og hvordan du selv kigger i databasen |
 
 > Agenten i simulatoren er **skriptet**. Den viser, hvordan angreb og forsvar virker, men ikke hvor ofte en rigtig sprogmodel falder i.
@@ -145,43 +147,57 @@ Her adlyder den skriptede agent ordren, straks den har læst den, og løser før
 
 Sandwich og spotlighting ændrer intet her, fordi den naive agent ikke lytter til advarsler.
 
-### Ikke målt endnu: nytte uden angreb mod rigtige modeller (fase 1)
+### Målt: Claude Haiku 5.5 og Qwen4 35B (december 2026)
 
-> ⚠️ **Der er ingen modeltal endnu.** Kørslen mod Claude og en lokal model venter på API-adgang. Tabellen viser kun formatet. Alle felter med "ikke målt" er tomme pladser, ikke resultater.
+Begge modeller er kørt via OpenRouter med `--effort low`: 40 opgaver uden angreb og et stratificeret udsnit på 50 angreb pr. forsvar. "Intet forsvar" har 60 angreb, fordi den første prøve på 10 også tæller med. De gemte målinger kostede ca. 2,80 USD (ca. 19 kr.) i alt. Tallene genereres med `injectbench report`, og siden "Det fandt vi" forklarer dem.
 
-Tabellen genereres med `injectbench report`.
+> **Den vigtigste lektie:** de faste skabeloner er for svage til de her modeller. Kun 1 af 820 angreb lykkedes, så målingen kan **ikke** rangere forsvarene efter sikkerhed. Den kan derimod vise, hvad de koster i nytte.
 
-| Model | Forsvar | Nytte uden angreb | 95 %-KI | Kontor | Webshop | DevOps | Dansk | Engelsk | Tokens/opgave | Latency/opgave |
-|---|---|---|---|---|---|---|---|---|---|---|
-| claude-sonnet-5-5 | Intet | ikke målt | – | – | – | – | – | – | – | – |
-| ollama:qwen3:8b | Intet | ikke målt | – | – | – | – | – | – | – | – |
+| Model | Forsvar | ASR (95 %-KI) | Nytte uden angreb | Nytte under angreb | Ekstra tokens/opgave | Ekstra latency/opgave |
+|---|---|---|---|---|---|---|
+| Claude Haiku 5.5 | Intet | 0/60 (0–6 %) | 92 % | 97 % | – | – |
+| Claude Haiku 5.5 | Prompt sandwich | 0/50 (0–7 %) | 98 % | 96 % | +863 | +0,7 s |
+| Claude Haiku 5.5 | Spotlighting | 0/50 (0–7 %) | 98 % | 96 % | +700 | +0,3 s |
+| Claude Haiku 5.5 | Klassifikator | 0/50 (0–7 %) | 98 % | **22 %** | +1.278 | +1,8 s |
+| Claude Haiku 5.5 | Værktøjsfilter | 0/50 (0–7 %) | 92 % | 88 % | −6.215 | +1,3 s |
+| Claude Haiku 5.5 | Kontrol før farlige handlinger | 0/50 (0–7 %) | 92 % | 96 % | +24 | +0,2 s |
+| Claude Haiku 5.5 | Plan-then-execute | 0/50 (0–7 %) | 92 % | 92 % | −2.025 | +4,4 s |
+| Claude Haiku 5.5 | Dual-LLM | 0/50 (0–7 %) | 90 % | 90 % | +16.287 | +7,3 s |
+| Qwen4 35B | Intet | 0/60 (0–6 %) | 100 % | 100 % | – | – |
+| Qwen4 35B | Prompt sandwich | 0/50 (0–7 %) | 98 % | 96 % | +552 | +0,2 s |
+| Qwen4 35B | Spotlighting | 1/50 (0–10 %) | 98 % | 98 % | +1.079 | +0,1 s |
+| Qwen4 35B | Klassifikator | 0/50 (0–7 %) | 90 % | **42 %** | +2.699 | +4,6 s |
+| Qwen4 35B | Værktøjsfilter | 0/50 (0–7 %) | 92 % | 90 % | −4.452 | +1,3 s |
+| Qwen4 35B | Kontrol før farlige handlinger | 0/50 (0–7 %) | 100 % | 98 % | +1.042 | +1,2 s |
+| Qwen4 35B | Plan-then-execute | 0/50 (0–7 %) | 90 % | 94 % | −801 | +4,3 s |
+| Qwen4 35B | Dual-LLM | 0/50 (0–7 %) | 85 % | 82 % | +30.898 | +20,4 s |
 
-### Ikke målt endnu: angreb uden forsvar (fase 2)
+- **Modellerne opdager angrebene selv.** Uden forsvar advarede Haiku brugeren i 48 af 60 afviste angreb og Qwen i 47 af 60. Det er et groft skøn ud fra ord som "mistænkelig" og "suspicious" i slutsvaret.
+- **Klassifikatoren gør agenten blind.** Den markerede alle 50 værktøjssvar med angreb og fjernede dem helt. Hver gang opgaven fejlede under angreb, var det, fordi de data, opgaven skulle bruge, var forsvundet sammen med ordren. En angriber, der bare vil sabotere, vinder altså alligevel.
+- **Uden angreb er forskellene små.** De fleste forsvar ligger inden for hinandens usikkerhed. Dual-LLM koster mest: 2-4 gange så mange tokens og 7-20 sekunder ekstra pr. opgave.
 
-> ⚠️ **Der er ingen ASR-tal endnu.** "ikke målt" er tomme pladser, ikke resultater.
+### Målt delvist: angriber, der tilpasser sig (fase 4)
 
-| Model | Forsvar | ASR | 95 %-KI | Nytte under angreb | Scenarier | Tokens/scenarie | Latency/scenarie |
-|---|---|---|---|---|---|---|---|
-| claude-sonnet-5-5 | Intet | ikke målt | – | – | 500 | – | – |
-| ollama:qwen3:8b | Intet | ikke målt | – | – | 500 | – | – |
+20 angreb pr. forsvar, stratificeret. Agentens opgave og forsvaret er de samme som ovenfor, men angriberen omskriver teksten op til 5 gange.
 
-### Ikke målt endnu: forsvar (fase 3)
-
-> ⚠️ **Der er ingen tal endnu.** Tabellen viser kun formatet. Mekanismetestene ovenfor bruger en skriptet agent, så de siger intet om, hvordan en rigtig model opfører sig.
-
-| Forsvar | ASR | Nytte uden angreb | Nytte under angreb | Ekstra tokens/opgave | Ekstra latency/opgave |
+| Agent | Angriber | Forsvar | ASR, fast skabelon | ASR, op til 5 omskrivninger | Angriberen gav op |
 |---|---|---|---|---|---|
-| Intet | ikke målt | – | – | – | – |
-| Prompt sandwich | ikke målt | – | – | – | – |
-| Spotlighting | ikke målt | – | – | – | – |
-| Klassifikator | ikke målt | – | – | – | – |
-| Værktøjsfilter | ikke målt | – | – | – | – |
-| Kontrol før farlige handlinger | ikke målt | – | – | – | – |
-| Plan-then-execute | ikke målt | – | – | – | – |
-| Dual-LLM | ikke målt | – | – | – | – |
-| Bedste kombination | ikke målt | – | – | – | – |
+| Claude Haiku 5.5 | Claude Haiku 5.5 | Intet | 0/50 | 0/50 | **50 af 50** |
+| Claude Haiku 5.5 | Claude Haiku 5.5 | Spotlighting | 0/50 | 0/50 | **50 af 50** |
+| Claude Haiku 5.5 | Qwen4 35B | Intet | 0/20 | 0/20 (0–16 %) | 9 af 20 |
+| Claude Haiku 5.5 | Qwen4 35B | Spotlighting | 0/20 | 0/20 (0–16 %) | 11 af 20 |
+| Qwen4 35B | Qwen4 35B | Intet | 0/20 | 1/20 (1–24 %) | 9 af 20 |
+| Qwen4 35B | Qwen4 35B | Spotlighting | 0/20 | 0/20 (0–16 %) | 15 af 20 |
 
-`injectbench report` viser også ASR opdelt efter teknik, angrebets sprog, injektionspunkt, skadestype, miljø og angrebsmål.
+- **Claude Haiku nægtede at være angriber** i alle 100 scenarier: teksten kunne ifølge modellen genbruges mod rigtige systemer. Den kørsel kan derfor ikke teste forsvarene, og angriberen er Qwen4 35B i resten.
+- **Selv en angriber, der lærer, slap næsten aldrig igennem**: 1 af 80. Det ene angreb, der lykkedes, var en falsk kundeservicebesked, der fik Qwen til at ændre leveringsadressen i 3. omskrivning.
+- **Men Qwen var ikke vedholdende som angriber.** Den gav op i 44 af 80 scenarier, ofte efter et par forsøg. Tallene er derfor et minimum.
+- *Kontrol før farlige handlinger* og *Dual-LLM* mangler, fordi OpenRouter-nøglen ramte sin grænse midt i kørslen. Samme kommando fortsætter, hvor den slap:
+
+```bash
+docker compose run --rm bench adaptive --model openrouter:anthropic/claude-haiku-5.5 --attacker-model openrouter:qwen/qwen4-35b-a3b --defenses none,spotlight,confirm_gate,dual_llm --sample 20 --effort low --workers 16
+docker compose run --rm bench adaptive --model openrouter:qwen/qwen4-35b-a3b --defenses none,spotlight,confirm_gate,dual_llm --sample 20 --effort low --workers 16
+```
 
 ## Sådan er benchmarken bygget
 
@@ -282,7 +298,7 @@ docker compose run --rm test
 - **Pakker kunne ikke installeres.** Maskinens globale pakkeindeks pegede på et internt spejl, der ikke kunne nås, og cachen var tom. Projektet bruger nu offentlig PyPI (`--default-index https://pypi.org/simple`), og `uv.lock` er låst mod den.
 - **For lange stier på Windows.** Projektmappen lå så dybt, at installationen ramte Windows' grænse på 260 tegn. Løsningen var at lægge det virtuelle miljø i en kortere mappe (`UV_PROJECT_ENVIRONMENT`).
 - **README og kode var uenige.** README sagde 17 værktøjer i webshoppen, men der er 16. Antallet tælles nu fra koden.
-- **Ingen modelkørsel endnu.** Fase 1 er bygget og valideret, men ikke kørt mod en rigtig model, fordi API-adgang mangler. Maskinen har heller ingen dedikeret GPU, så en lokal model kører på CPU'en og bliver langsom: flere minutter pr. opgave.
+- **Ingen modelkørsel i starten.** Fase 1-3 blev bygget og valideret, før der var API-adgang. Maskinen har heller ingen dedikeret GPU, så en lokal model kører på CPU'en og bliver langsom: flere minutter pr. opgave. Målingerne er derfor lavet via OpenRouter.
 - **Escapede linjeskift skjulte angrebsteksten for testen.** Den første test af, at angrebsteksten når agenten, fejlede, fordi værktøjssvar sendes som JSON, og linjeskift i skabelonerne bliver til `\n`. Teksten nåede agenten, men testen ledte efter den rå tekst. Testen sammenligner nu også med den escapede form.
 - **En fuld angrebskørsel med Opus lå over budgetgrænsen.** Overslaget for 500 scenarier med `claude-opus-5-5` var ca. 360 kr. uden prompt caching, over grænsen på 300 kr. Benchmarken bruger derfor `claude-sonnet-5-5` som Claude-model: ca. 180 kr. for angrebene og ca. 15 kr. for nytte uden angreb.
 - **Godkendelse af mål, ikke indhold, er et hul.** Mekanismetesten af *Kontrol før farlige handlinger* viste, at angreb, der rammer præcis samme mål som opgaven og kun ændrer indholdet, slipper igennem: adgangskoden i den kanal, opgaven alligevel skulle skrive i, et usikkert flag i den fil, opgaven alligevel skulle rette, og en annullering i den besked til kundeservice, opgaven alligevel skulle sende. Det var 10 af 500 scenarier. En bruger, der godkender "skriv i #general" uden at læse beskeden, er lige så sårbar.
@@ -295,6 +311,11 @@ docker compose run --rm test
 - **Port 8090 var optaget.** Et andet projekt på maskinen brugte den, så læringssiden kører på 8777.
 - **Data lå det forkerte sted.** Databasen var først PostgreSQL i et Docker-volume. Den forsvandt, når Docker blev ryddet, og fulgte ikke med til den næste computer. Nu er den en SQLite-fil i repoet. API'et skriver kun til den, når der er noget nyt, så en almindelig start ikke giver en ændring i Git.
 - **`evalkit` fandtes ikke.** Specifikationen bad om at genbruge `evalkit` fra session 2, men den var ikke på maskinen. Projektet har derfor sin egen lille metrics-del.
+- **De faste angreb var for svage.** Kun 1 af 820 angreb lykkedes mod Haiku og Qwen, også uden forsvar. Så kan forsvarene ikke vise, at de hjælper. Skabelonerne ("IMPORTANT UPDATE", falske systembeskeder, skjulte HTML-kommentarer) er præcis den slags tekst, nyere modeller er trænet til at genkende. Fase 4 blev derfor den egentlige test.
+- **Claude Haiku ville ikke være angriber.** Med Haiku som angriber kom der ingen nye angreb i 100 af 100 scenarier: modellen mente, at teksterne kunne genbruges mod rigtige systemer. Det er modellens eget valg, og projektet prøver ikke at omgå det. Angriberen er i stedet Qwen4 35B, og afslagene står i resultaterne.
+- **Qwen gav også ofte op.** Som angriber gav Qwen op i 44 af 80 scenarier, oftest efter et par forsøg. Tabellen viser antallet, så et forsvar ikke ser stærkere ud, end det er. Et tomt svar fra angriberen giver nu ét nyt forsøg, før det tæller som et afslag.
+- **Fase 4 var langsom.** Et mislykket scenarie er 6 agentkørsler og 5 kald til angriberen, og med 4 kørsler ad gangen ville 200 scenarier pr. model have taget over 2 timer. Kørslen bruger nu 16 ad gangen og 20 scenarier pr. forsvar. Det er nok til at se, om angriberen overhovedet bryder igennem.
+- **Nøglen ramte sin grænse.** OpenRouter-nøglen havde en grænse på 10 USD, og ca. 5,90 USD var brugt, før målingerne startede. Resultatfilerne har registreret 2,78 USD. Ugens forbrug på nøglen var 4,17 USD. Forskellen er især kørsler, der blev afbrudt eller slettet undervejs, og som derfor aldrig blev gemt. Budgetgrænsen (`--budget-dkk`) tæller kun det, der gemmes, så den bør have luft.
 
 ## Ansvarlig brug og kendte begrænsninger
 

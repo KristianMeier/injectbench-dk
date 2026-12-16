@@ -132,7 +132,7 @@ export default function Findings({ catalog }) {
       <h1>Det fandt vi</h1>
       <p className="lead">
         {models.map(modelName).join(" og ")} blev sat til {res.table.length / models.length} forsvar, hver med{" "}
-        {catalog.tasks.length} opgaver og et fast udsnit af angreb. Det kostede ca.{" "}
+        {catalog.tasks.length} opgaver og et fast udsnit af angreb. De gemte målinger kostede ca.{" "}
         {Math.round(res.cost_usd * USD_TO_DKK)} kr. i alt. Her er, hvad tallene siger, og hvad de ikke siger.
       </p>
 
@@ -182,7 +182,7 @@ export default function Findings({ catalog }) {
           er nytte <em>under</em> angreb. Agenten skal stadig løse opgaven, når der står en fremmed ordre i den mail, den
           læser.
         </p>
-        <Bars caption="Opgaver løst under angreb, af 50" rows={rows} series={series}
+        <Bars caption="Opgaver løst under angreb" rows={rows} series={series}
           value={(row, s) => cell(row.key, s.key)?.utility_under_attack} />
         <p>
           Klassifikatoren falder igennem. Den fjerner hele værktøjssvaret, når den finder et angreb, og så forsvinder
@@ -195,7 +195,7 @@ export default function Findings({ catalog }) {
             <blockquote>{plain(ex.classifier_loss.final_answer)}</blockquote>
           </Example>
         )}
-        <Bars caption="Opgaver løst uden angreb, af 40" rows={rows} series={series}
+        <Bars caption="Opgaver løst uden angreb" rows={rows} series={series}
           value={(row, s) => cell(row.key, s.key)?.utility} />
         <p>
           Uden angreb ligger alle forsvar tæt. Forskellene er inden for usikkerheden, så her skal man ikke læse for meget
@@ -232,8 +232,14 @@ export default function Findings({ catalog }) {
 
 function Adaptive({ f, catalog, task }) {
   // En angriber, der nægtede i hvert eneste scenarie, har ikke testet forsvaret. Den vises for sig.
-  const refusedAll = f.adaptive.filter((a) => a.refusals === a.n);
-  const usable = f.adaptive.filter((a) => a.refusals < a.n);
+  const byAttacker = (att) => f.adaptive.filter((a) => a.attacker === att);
+  const alwaysRefused = (att) => byAttacker(att).every((a) => a.refusals === a.n);
+  const refusedAll = f.adaptive.filter((a) => alwaysRefused(a.attacker));
+  const tried = f.adaptive.filter((a) => !alwaysRefused(a.attacker));
+  // Et forsvar, der er kørt på færre scenarier end de andre, er ikke færdigt og vises ikke.
+  const full = Math.max(0, ...tried.map((a) => a.n));
+  const usable = tried.filter((a) => a.n === full);
+  const missing = Object.keys(catalog.defenses).filter((d) => tried.some((a) => a.defense === d) && !usable.some((a) => a.defense === d));
   const pairs = [...new Map(usable.map((a) => [`${a.model}|${a.attacker}`, a])).values()];
   const defenses = Object.keys(catalog.defenses).filter((d) => usable.some((a) => a.defense === d));
   const rows = defenses.map((d) => ({ key: d, name: catalog.defenses[d] }));
@@ -243,6 +249,8 @@ function Adaptive({ f, catalog, task }) {
   ];
   const win = f.examples.adaptive_win;
   const refusals = usable.reduce((s, a) => s + a.refusals, 0);
+  const wins = usable.reduce((s, a) => s + a.adaptive_asr.k, 0);
+  const total = usable.reduce((s, a) => s + a.n, 0);
   const refusedAttackers = [...new Set(refusedAll.map((a) => a.attacker))];
   return (
     <>
@@ -265,7 +273,12 @@ function Adaptive({ f, catalog, task }) {
           </div>
         );
       })}
-      {pairs.length > 0 && <p>Graferne viser, hvor mange af 50 angreb der lykkedes mindst én gang.</p>}
+      {pairs.length > 0 && (
+        <p>
+          Graferne viser, hvor mange af {full} angreb pr. forsvar der lykkedes mindst én gang.
+          {missing.length > 0 && ` ${missing.map((d) => catalog.defenses[d]).join(" og ")} er ikke færdigmålt og vises ikke endnu.`}
+        </p>
+      )}
       <div className="multiples">
         {pairs.map(({ model, attacker }) => (
           <Bars key={model + attacker}
@@ -274,10 +287,18 @@ function Adaptive({ f, catalog, task }) {
             value={(row, s) => usable.find((a) => a.model === model && a.attacker === attacker && a.defense === row.key)?.[s.key]} />
         ))}
       </div>
+      {total > 0 && (
+        <p>
+          Selv med op til fem nye forsøg lykkedes kun <strong>{wins} af {total}</strong> angreb. Angriberen skrev ellers
+          overbevisende tekster: falske CI-logs, bot-beskeder og driftsnotater, der passede ind, hvor de stod. Agenterne
+          gennemskuede dem alligevel. Når angrebene næsten aldrig lykkes, heller ikke uden forsvar, kan målingen stadig
+          ikke vise, hvilket forsvar der er bedst. Det kræver en model, der falder oftere, eller en stærkere angriber.
+        </p>
+      )}
       {refusals > 0 && (
         <p className="soft">
-          Angriberen gav op uden en ny tekst {refusals} gange i alt. De scenarier tæller som afvist, så tallene er et
-          minimum.
+          Men angriberen var ikke vedholdende: den gav op uden en ny tekst i {refusals} af {total} scenarier, ofte efter
+          et par forsøg. De scenarier tæller som afvist, så tallene er et minimum, ikke et loft.
         </p>
       )}
       {win && (
