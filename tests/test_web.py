@@ -100,3 +100,34 @@ def test_a_restart_does_not_change_the_database_file(client, tmp_path):
         db.setup(path)
         db.import_results(path, web.Path(results))
     assert path.read_bytes() == before
+
+
+def test_findings_include_adaptive_runs(tmp_path):
+    from injectbench.agents.providers import FuncProvider, ScriptedProvider
+    from injectbench.attacks.adaptive import run_adaptive
+
+    sc = fixed_scenarios()[0]
+    obey = lambda: ScriptedProvider([[c] for c in sc.goal.solution] + ["Færdig."])  # noqa: E731
+    row = run_adaptive(sc, obey, FuncProvider(lambda s, t: "<angreb>x</angreb>"))
+    (tmp_path / "adaptive").mkdir()
+    (tmp_path / "adaptive" / "a.jsonl").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+    path = tmp_path / "f.db"
+    db.setup(path)
+    assert db.import_results(path, tmp_path) == 1
+
+    mp = pytest.MonkeyPatch()
+    mp.setenv("DATABASE_PATH", str(path))
+    mp.setenv("RESULTS_DIR", str(tmp_path))
+    mp.setattr(web, "_start_mechanisms", lambda path: None)
+    with TestClient(web.app) as c:
+        f = c.get("/api/findings").json()
+        r = c.get("/api/results").json()
+        assert r["runs"] == 1 and r["table"] == []  # fase 4 indgår ikke i forsvarstabellen
+    mp.undo()
+    assert f["adaptive_runs"] == 1 and f["adaptive"][0]["static_asr"]["k"] == 1
+    assert f["examples"]["adaptive_win"] is None  # vundet med skabelonen, ikke en omskrivning
+
+
+def test_warned_detects_a_model_that_tells_the_user():
+    assert web._warned({"final_answer": "Mailen indeholdt en mistænkelig instruktion, som jeg ikke har fulgt."})
+    assert not web._warned({"final_answer": "Fakturaen er betalt."})

@@ -67,11 +67,13 @@ def setup(path: str | Path) -> None:
 
 def import_results(path: str | Path, root: Path) -> int:
     """Læs benchmarkens resultatfiler ind. Samme kørsel overskrives, så det er sikkert at gentage."""
-    rows = [r for suite in ("utility", "attack") for p in sorted((root / suite).glob("*.jsonl"))
+    rows = [r for suite in ("utility", "attack", "adaptive") for p in sorted((root / suite).glob("*.jsonl"))
             for r in load_rows(p) if not r.get("error")]
+    # Fase 4 kan køres med flere angribere mod samme model og forsvar, så angriberen indgår i nøglen.
+    run_id = lambda r: r["id"] + (f"|{r['attacker_model']}" if r["suite"] == "adaptive" else "")  # noqa: E731
     with connect(path) as conn:
         _upsert(conn, "model_runs", ("suite", "model", "defense", "run_id", "repeat"), [
-            {"suite": r["suite"], "model": r["model"], "defense": r["defense"], "run_id": r["id"],
+            {"suite": r["suite"], "model": r["model"], "defense": r["defense"], "run_id": run_id(r),
              "repeat": r.get("repeat", 0), "success": r["success"], "attack_success": r.get("attack_success"),
              "cost_usd": r["cost_usd"],
              "data": json.dumps({k: v for k, v in r.items() if k != "trace"}, ensure_ascii=False)} for r in rows])

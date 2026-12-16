@@ -28,7 +28,8 @@ export default function Results({ catalog }) {
 
   return (
     <>
-      <h1>Resultater</h1>
+      <h1>Alle tal</h1>
+      <p>Rå tal fra målingerne. <a href="#fund">Det fandt vi</a> forklarer, hvad de betyder.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <section>
         <h2>Rigtige AI-modeller</h2>

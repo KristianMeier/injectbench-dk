@@ -2,15 +2,19 @@ import { useEffect, useState } from "react";
 import { get } from "./api.js";
 import Compare from "./Compare.jsx";
 import Engine from "./Engine.jsx";
+import Findings from "./Findings.jsx";
 import Results from "./Results.jsx";
 import Simulator from "./Simulator.jsx";
+import Technology from "./Technology.jsx";
 import Understand from "./Understand.jsx";
 
 const PAGES = [
   ["forstaa", "Forstå det", Understand],
+  ["teknologi", "Teknologien", Technology],
   ["proev", "Prøv et angreb", Simulator],
   ["sammenlign", "Sammenlign forsvar", Compare],
-  ["resultater", "Resultater", Results],
+  ["fund", "Det fandt vi", Findings],
+  ["resultater", "Alle tal", Results],
   ["motor", "Sådan er det bygget", Engine],
 ];
 const START = {

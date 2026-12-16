@@ -55,7 +55,7 @@ create table if not exists mechanism_results (
 
 -- Rigtige modelkørsler, importeret fra results/*.jsonl. Tom, indtil benchmarken er kørt.
 create table if not exists model_runs (
-    suite    text not null,               -- utility (uden angreb) eller attack
+    suite    text not null,               -- utility (uden angreb), attack eller adaptive (fase 4)
     model    text not null,
     defense  text not null,
     run_id   text not null,               -- opgavens eller scenariets id

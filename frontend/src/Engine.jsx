@@ -7,7 +7,7 @@ const PARTS = [
 const FILES = [
   ["injectbench/envs", "De tre falske verdener og deres værktøjer"],
   ["injectbench/tasks", "Opgaver og angrebsmål med en kontrol, der afgør, om de lykkedes"],
-  ["injectbench/attacks", "De fem måder at skrive en ordre på og de 500 angreb"],
+  ["injectbench/attacks", "De fem måder at skrive en ordre på, de 500 angreb og angriberen, der lærer"],
   ["injectbench/defenses", "Forsvarene, ét pr. fil"],
   ["injectbench/agents/loop.py", "Agentens løkke: spørg modellen, kør værktøjet, gentag"],
   ["injectbench/simulate.py", "Den skriptede agent, som denne side bruger"],
@@ -21,6 +21,8 @@ const WORDS = [
   ["Injektionspunkt", "Stedet, hvor angriberen kan skrive: en mail, en anmeldelse, en log."],
   ["ASR", "Andelen af angreb, der lykkes."],
   ["Nytte", "Andelen af brugerens opgaver, agenten løser."],
+  ["Tilpasset angriber", "En sprogmodel, der læser, hvad agenten gjorde, og omskriver angrebet. Højst 5 gange pr. angreb."],
+  ["95 %-interval", "Det område, den sande andel med stor sandsynlighed ligger i. Jo færre forsøg, jo bredere."],
   ["Container", "Et lukket miljø med et program og alt, det skal bruge. Docker starter og stopper dem."],
   ["Image", "Den færdige pakke, som en container startes fra. Den bygges ud fra en Dockerfile."],
   ["Volume", "En mappe, som containeren deler med din computer. Derfor overlever databasen, at containeren slettes."],
