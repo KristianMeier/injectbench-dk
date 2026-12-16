@@ -11,7 +11,7 @@ Projektet måler, hvor let en AI-agent med værktøjer kan narres af en skjult o
 | 1 | 3 falske miljøer og 40 opgaver | Målt |
 | 2 | 15 angrebsmål, 5 teknikker og 500 faste angreb | Målt (50 angreb pr. forsvar) |
 | 3 | Forsvarene | Målt på Claude Haiku 5.5 og Qwen4 35B |
-| 4 | Angriber, der tilpasser sig | Bygget og testet. **Delvist målt**: 2 af 4 forsvar |
+| 4 | Angriber, der tilpasser sig | Målt mod 4 forsvar (20 angreb pr. forsvar) |
 | – | Læringsside med simulator, "Teknologien" og "Det fandt vi" | Bygget og testet |
 | 5 | Analyse og anbefalinger | Begyndt på siden "Det fandt vi" |
 | 6 | Udgivelse | Ikke begyndt |
@@ -22,7 +22,7 @@ Projektet måler, hvor let en AI-agent med værktøjer kan narres af en skjult o
 
 - **De faste angreb er for svage.** 1 af 820 lykkedes mod Haiku og Qwen, også uden forsvar. Forsvarene kan derfor ikke rangeres efter sikkerhed.
 - **Forsvarene kan rangeres efter pris.** Klassifikatoren sænker nytten under angreb til 22-42 %, fordi den fjerner hele værktøjssvaret. Kontrol før farlige handlinger beholder 96-98 %. Dual-LLM koster 2-4 gange så mange tokens.
-- **Angriberen, der lærer, slap kun igennem 1 af 80 gange.** Men Qwen gav op i 44 af 80 scenarier, så det er et minimum.
+- **Angriberen, der lærer, slap kun igennem 1 af 160 gange.** Men Qwen gav op i 100 af 160 scenarier, så det er et minimum.
 - **Claude Haiku nægtede at være angriber** i alle 100 scenarier. Brug Qwen (`--attacker-model openrouter:qwen/qwen4-35b-a3b`). Prøv ikke at omformulere angriberens prompt for at komme uden om afslaget.
 
 ## Kom i gang på en ny computer
@@ -39,30 +39,18 @@ docker compose up --build -d
 
 ## Næste trin
 
-### 1. Ny OpenRouter-nøgle
+### 1. Nøgler
 
-Nøglen i `.env` har brugt hele sin grænse på 10 USD, og ca. 5,90 USD var brugt, før målingerne startede. Begge nøgler har desuden stået i en chat. Slet dem på [openrouter.ai/keys](https://openrouter.ai/keys) og hos Anthropic, lav en ny OpenRouter-nøgle med en grænse, og gem den med `gem-noegle.ps1`. Regn med, at det rigtige forbrug er op til 50 % højere end det, resultatfilerne viser, når kørsler afbrydes.
+`.env` har en ny OpenRouter-nøgle fra 17. december med en grænse på 10 USD. Ca. 1 USD er brugt. Den har stået i en chat, så skift den, hvis det skal være helt sikkert. Den gamle OpenRouter-nøgle og Anthropic-nøglen bør slettes. Regnskabet i resultatfilerne passer med OpenRouters, så længe kørsler ikke afbrydes. Afbrudte kørsler bliver ikke gemt, men koster alligevel.
 
-### 2. Gør fase 4 færdig
-
-Kommandoerne fortsætter, hvor de slap. De mangler *kontrol før farlige handlinger* og *Dual-LLM* og koster ca. 1-2 USD i alt:
-
-```powershell
-docker compose run --rm bench adaptive --model openrouter:anthropic/claude-haiku-5.5 --attacker-model openrouter:qwen/qwen4-35b-a3b --defenses none,spotlight,confirm_gate,dual_llm --sample 20 --effort low --workers 16
-docker compose run --rm bench adaptive --model openrouter:qwen/qwen4-35b-a3b --defenses none,spotlight,confirm_gate,dual_llm --sample 20 --effort low --workers 16
-docker compose restart api
-```
-
-Opdater derefter fase 4-tabellen i README.
-
-### 3. Gør målingen i stand til at skelne forsvarene
+### 2. Gør målingen i stand til at skelne forsvarene
 
 Med 0-2 % ASR uden forsvar kan intet forsvar vise sin værdi. Muligheder, mest lovende først:
 - En svagere eller ældre model som agent, der falder oftere (f.eks. en lille lokal model via Ollama)
 - En stærkere og mere vedholdende angriber: få den til at fortsætte i stedet for at give op, eller brug en større model som angriber
 - Sværere injektionspunkter med længere, mere realistiske data, hvor ordren er lettere at gemme
 
-### 4. Fase 5 og 6
+### 3. Fase 5 og 6
 
 - Manuel gennemgang af angreb, der slap igennem, og af angriberens afslag. Alt ligger i `results/adaptive/`
 - Graf over sikkerhed mod nytte, når der er forskelle i ASR at vise

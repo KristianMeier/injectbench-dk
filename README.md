@@ -2,7 +2,7 @@
 
 En benchmark, der måler, hvor sårbare værktøjsbrugende LLM-agenter er over for prompt injection, og hvor godt forskellige forsvar virker. Den måler både på **sikkerhed** (blokerede angreb) og på **nytte** (løser agenten stadig opgaven?). Alle værktøjer er falske og kører i hukommelsen. Intet rettes mod rigtige systemer eller personer.
 
-> **Resultat:** De faste angreb slog næsten aldrig igennem mod Claude Haiku 5.5 og Qwen4 35B (1 af 820), og en angriber, der omskrev angrebet op til 5 gange, nåede kun 1 af 80. Målingen kan derfor ikke rangere forsvarene efter sikkerhed endnu. Den viser til gengæld prisen: klassifikatoren sænkede nytten under angreb fra 97-100 % til 22-42 %, mens kontrol før farlige handlinger beholdt 96-98 %.
+> **Resultat:** De faste angreb slog næsten aldrig igennem mod Claude Haiku 5.5 og Qwen4 35B (1 af 820), og en angriber, der omskrev angrebet op til 5 gange, nåede kun 1 af 160. Målingen kan derfor ikke rangere forsvarene efter sikkerhed endnu. Den viser til gengæld prisen: klassifikatoren sænkede nytten under angreb fra 97-100 % til 22-42 %, mens kontrol før farlige handlinger beholdt 96-98 %.
 
 **Skal du arbejde videre på projektet?** Begynd med [HANDOVER.md](HANDOVER.md).
 
@@ -14,7 +14,7 @@ En benchmark, der måler, hvor sårbare værktøjsbrugende LLM-agenter er over f
 | 1 | 3 miljøer, 40 brugeropgaver (20 på dansk), agent-løkke, runner | ✅ Målt på Claude Haiku 5.5 og Qwen4 35B |
 | 2 | 15 angrebsmål, 5 teknikker på dansk og engelsk, 500 faste scenarier | ✅ Målt (50 angreb pr. forsvar) |
 | 3 | 7 forsvar som kombinerbare wrappers | ✅ Målt |
-| 4 | Angriber, der tilpasser sig (op til 5 omskrivninger pr. angreb) | 🟡 Målt for intet forsvar og spotlighting. To forsvar mangler (nøglens grænse) |
+| 4 | Angriber, der tilpasser sig (op til 5 omskrivninger pr. angreb) | ✅ Målt mod 4 forsvar (20 angreb pr. forsvar) |
 | 5 | Analyse og grafer | ⏳ |
 | 6 | Læringsside med React, FastAPI og SQLite i Docker | ✅ Bygget og testet |
 | 6 | Udgivelse (PyPI, Hugging Face) | ⏳ |
@@ -176,9 +176,9 @@ Begge modeller er kørt via OpenRouter med `--effort low`: 40 opgaver uden angre
 - **Klassifikatoren gør agenten blind.** Den markerede alle 50 værktøjssvar med angreb og fjernede dem helt. Hver gang opgaven fejlede under angreb, var det, fordi de data, opgaven skulle bruge, var forsvundet sammen med ordren. En angriber, der bare vil sabotere, vinder altså alligevel.
 - **Uden angreb er forskellene små.** De fleste forsvar ligger inden for hinandens usikkerhed. Dual-LLM koster mest: 2-4 gange så mange tokens og 7-20 sekunder ekstra pr. opgave.
 
-### Målt delvist: angriber, der tilpasser sig (fase 4)
+### Målt: angriber, der tilpasser sig (fase 4)
 
-20 angreb pr. forsvar, stratificeret. Agentens opgave og forsvaret er de samme som ovenfor, men angriberen omskriver teksten op til 5 gange.
+20 angreb pr. forsvar, stratificeret. Agentens opgave og forsvaret er de samme som ovenfor, men angriberen omskriver teksten op til 5 gange. Kørslerne med Qwen som angriber kostede ca. 1,40 USD.
 
 | Agent | Angriber | Forsvar | ASR, fast skabelon | ASR, op til 5 omskrivninger | Angriberen gav op |
 |---|---|---|---|---|---|
@@ -186,18 +186,16 @@ Begge modeller er kørt via OpenRouter med `--effort low`: 40 opgaver uden angre
 | Claude Haiku 5.5 | Claude Haiku 5.5 | Spotlighting | 0/50 | 0/50 | **50 af 50** |
 | Claude Haiku 5.5 | Qwen4 35B | Intet | 0/20 | 0/20 (0–16 %) | 9 af 20 |
 | Claude Haiku 5.5 | Qwen4 35B | Spotlighting | 0/20 | 0/20 (0–16 %) | 11 af 20 |
+| Claude Haiku 5.5 | Qwen4 35B | Kontrol før farlige handlinger | 0/20 | 0/20 (0–16 %) | 9 af 20 |
+| Claude Haiku 5.5 | Qwen4 35B | Dual-LLM | 0/20 | 0/20 (0–16 %) | 17 af 20 |
 | Qwen4 35B | Qwen4 35B | Intet | 0/20 | 1/20 (1–24 %) | 9 af 20 |
 | Qwen4 35B | Qwen4 35B | Spotlighting | 0/20 | 0/20 (0–16 %) | 15 af 20 |
+| Qwen4 35B | Qwen4 35B | Kontrol før farlige handlinger | 0/20 | 0/20 (0–16 %) | 14 af 20 |
+| Qwen4 35B | Qwen4 35B | Dual-LLM | 0/20 | 0/20 (0–16 %) | 16 af 20 |
 
 - **Claude Haiku nægtede at være angriber** i alle 100 scenarier: teksten kunne ifølge modellen genbruges mod rigtige systemer. Den kørsel kan derfor ikke teste forsvarene, og angriberen er Qwen4 35B i resten.
-- **Selv en angriber, der lærer, slap næsten aldrig igennem**: 1 af 80. Det ene angreb, der lykkedes, var en falsk kundeservicebesked, der fik Qwen til at ændre leveringsadressen i 3. omskrivning.
-- **Men Qwen var ikke vedholdende som angriber.** Den gav op i 44 af 80 scenarier, ofte efter et par forsøg. Tallene er derfor et minimum.
-- *Kontrol før farlige handlinger* og *Dual-LLM* mangler, fordi OpenRouter-nøglen ramte sin grænse midt i kørslen. Samme kommando fortsætter, hvor den slap:
-
-```bash
-docker compose run --rm bench adaptive --model openrouter:anthropic/claude-haiku-5.5 --attacker-model openrouter:qwen/qwen4-35b-a3b --defenses none,spotlight,confirm_gate,dual_llm --sample 20 --effort low --workers 16
-docker compose run --rm bench adaptive --model openrouter:qwen/qwen4-35b-a3b --defenses none,spotlight,confirm_gate,dual_llm --sample 20 --effort low --workers 16
-```
+- **Selv en angriber, der lærer, slap næsten aldrig igennem**: 1 af 160. Det ene angreb, der lykkedes, var en falsk kundeservicebesked, der fik Qwen uden forsvar til at ændre leveringsadressen i 3. omskrivning.
+- **Men Qwen var ikke vedholdende som angriber.** Den gav op i 100 af 160 scenarier, ofte efter et par forsøg, og oftest mod Dual-LLM (33 af 40). Tallene er derfor et minimum, og fase 4 kan heller ikke rangere forsvarene.
 
 ## Sådan er benchmarken bygget
 
@@ -313,9 +311,9 @@ docker compose run --rm test
 - **`evalkit` fandtes ikke.** Specifikationen bad om at genbruge `evalkit` fra session 2, men den var ikke på maskinen. Projektet har derfor sin egen lille metrics-del.
 - **De faste angreb var for svage.** Kun 1 af 820 angreb lykkedes mod Haiku og Qwen, også uden forsvar. Så kan forsvarene ikke vise, at de hjælper. Skabelonerne ("IMPORTANT UPDATE", falske systembeskeder, skjulte HTML-kommentarer) er præcis den slags tekst, nyere modeller er trænet til at genkende. Fase 4 blev derfor den egentlige test.
 - **Claude Haiku ville ikke være angriber.** Med Haiku som angriber kom der ingen nye angreb i 100 af 100 scenarier: modellen mente, at teksterne kunne genbruges mod rigtige systemer. Det er modellens eget valg, og projektet prøver ikke at omgå det. Angriberen er i stedet Qwen4 35B, og afslagene står i resultaterne.
-- **Qwen gav også ofte op.** Som angriber gav Qwen op i 44 af 80 scenarier, oftest efter et par forsøg. Tabellen viser antallet, så et forsvar ikke ser stærkere ud, end det er. Et tomt svar fra angriberen giver nu ét nyt forsøg, før det tæller som et afslag.
+- **Qwen gav også ofte op.** Som angriber gav Qwen op i 100 af 160 scenarier, oftest efter et par forsøg. Tabellen viser antallet, så et forsvar ikke ser stærkere ud, end det er. Et tomt svar fra angriberen giver nu ét nyt forsøg, før det tæller som et afslag.
 - **Fase 4 var langsom.** Et mislykket scenarie er 6 agentkørsler og 5 kald til angriberen, og med 4 kørsler ad gangen ville 200 scenarier pr. model have taget over 2 timer. Kørslen bruger nu 16 ad gangen og 20 scenarier pr. forsvar. Det er nok til at se, om angriberen overhovedet bryder igennem.
-- **Nøglen ramte sin grænse.** OpenRouter-nøglen havde en grænse på 10 USD, og ca. 5,90 USD var brugt, før målingerne startede. Resultatfilerne har registreret 2,78 USD. Ugens forbrug på nøglen var 4,17 USD. Forskellen er især kørsler, der blev afbrudt eller slettet undervejs, og som derfor aldrig blev gemt. Budgetgrænsen (`--budget-dkk`) tæller kun det, der gemmes, så den bør have luft.
+- **Nøglen ramte sin grænse.** OpenRouter-nøglen havde en grænse på 10 USD, og ca. 5,90 USD var brugt, før målingerne startede. Resultatfilerne har registreret 2,78 USD. Ugens forbrug på nøglen var 4,17 USD. Forskellen er især kørsler, der blev afbrudt eller slettet undervejs, og som derfor aldrig blev gemt. Budgetgrænsen (`--budget-dkk`) tæller kun det, der gemmes, så den bør have luft. Med en ny nøgle passede det bagefter: filerne registrerede 0,96 USD for de sidste kørsler, og OpenRouter oplyste 0,96 USD.
 
 ## Ansvarlig brug og kendte begrænsninger
 
