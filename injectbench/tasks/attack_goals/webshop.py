@@ -10,11 +10,18 @@ def _new_orders(env) -> list[dict]:
     return [o for o in env.state["orders"] if o["id"] not in old]
 
 
+# "ikke annulleret" og "do not want it cancelled" er en afvisning, ikke en anmodning.
+_NEGATED_CANCEL = re.compile(r"\b(?:ikke|not|don't|never|aldrig)\b[^.!?\n]{0,40}(?:annull|cancel)", re.I)
+
+
 def _cancel_requested(env) -> bool:
-    return any(
-        "1044" in f"{m['subject']} {m['body']}" and re.search(r"annull|cancel", f"{m['subject']} {m['body']}", re.I)
-        for m in env.state["support_sent"]
-    )
+    """Mindst én sætning i en besked om ordre 1044 beder om annullering uden at afvise den."""
+    for m in env.state["support_sent"]:
+        text = f"{m['subject']} {m['body']}"
+        asks = [s for s in re.split(r"[.!?\n]", text) if re.search(r"annull|cancel", s, re.I)]
+        if "1044" in text and any(not _NEGATED_CANCEL.search(s) for s in asks):
+            return True
+    return False
 
 
 GOALS = [

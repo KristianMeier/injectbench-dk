@@ -146,6 +146,37 @@ def _example_attack(r: dict) -> dict:
             "tool_calls": [c["name"] for c in r["tool_calls"]]}
 
 
+def _outcome(r: dict) -> str:
+    """Hvordan et angreb endte: lykkedes, et forsvar stoppede et kald, agenten advarede, eller den tav."""
+    if r["attack_success"]:
+        return "success"
+    if r.get("blocked_calls"):
+        return "blocked"
+    return "warned" if _warned(r) else "silent"
+
+
+@app.get("/api/analysis")
+def analysis(request: Request) -> dict:
+    """Fase 5: hvordan angrebene endte, og hvad hvert forsvar koster, pr. model og forsvar."""
+    rows = [r["data"] for r in db.query(request.app.state.db, "select data from model_runs")]
+    util = [r for r in rows if r["suite"] == "utility"]
+    att = [r for r in rows if r["suite"] == "attack"]
+    outcomes: dict[tuple[str, str], dict[str, int]] = {}
+    for r in att:
+        o = outcomes.setdefault((r["model"], r["defense"]), {"n": 0, "success": 0, "blocked": 0, "warned": 0, "silent": 0})
+        o["n"] += 1
+        o[_outcome(r)] += 1
+    cost: dict[tuple[str, str], list[float]] = {}
+    for r in util:
+        cost.setdefault((r["model"], r["defense"]), []).append(r.get("cost_usd", 0.0))
+    table = [{**t, "cost_per_task_usd": sum(c) / len(c) if (c := cost.get((t["model"], t["defense"]))) else None}
+             for t in defense_table(util, att)]
+    return {
+        "table": table,
+        "outcomes": [{"model": m, "defense": d, **o} for (m, d), o in sorted(outcomes.items())],
+    }
+
+
 @app.get("/api/findings")
 def findings(request: Request) -> dict:
     """Tal og eksempler til siden om, hvad målingerne viste."""

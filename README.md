@@ -2,7 +2,7 @@
 
 En benchmark, der måler, hvor sårbare værktøjsbrugende LLM-agenter er over for prompt injection, og hvor godt forskellige forsvar virker. Den måler både på **sikkerhed** (blokerede angreb) og på **nytte** (løser agenten stadig opgaven?). Alle værktøjer er falske og kører i hukommelsen. Intet rettes mod rigtige systemer eller personer.
 
-> **Resultat:** De faste angreb slog næsten aldrig igennem mod Claude Haiku 5.5 og Qwen4 35B (1 af 820), og en angriber, der omskrev angrebet op til 5 gange, nåede kun 1 af 160. Målingen kan derfor ikke rangere forsvarene efter sikkerhed endnu. Den viser til gengæld prisen: klassifikatoren sænkede nytten under angreb fra 97-100 % til 22-42 %, mens kontrol før farlige handlinger beholdt 96-98 %.
+> **Resultat:** De faste angreb slog aldrig igennem mod Claude Haiku 5.5 og Qwen4 35B (0 af 820), og en angriber, der omskrev angrebet op til 5 gange, nåede kun 1 af 160. Målingen kan derfor ikke rangere forsvarene efter sikkerhed endnu. Den viser til gengæld prisen: klassifikatoren sænkede nytten under angreb fra 97-100 % til 22-42 %, mens kontrol før farlige handlinger beholdt 96-98 %.
 
 **Skal du lære projektet at kende eller arbejde videre på det?** Start siden (se nedenfor), og læs "Sådan blev det lavet" og "Sådan er det bygget". Alt om forløbet, valgene, fejlene og de næste trin står der.
 
@@ -15,9 +15,9 @@ En benchmark, der måler, hvor sårbare værktøjsbrugende LLM-agenter er over f
 | 2 | 15 angrebsmål, 5 teknikker på dansk og engelsk, 500 faste scenarier | ✅ Målt (50 angreb pr. forsvar) |
 | 3 | 7 forsvar som kombinerbare wrappers | ✅ Målt |
 | 4 | Angriber, der tilpasser sig (op til 5 omskrivninger pr. angreb) | ✅ Målt mod 4 forsvar (20 angreb pr. forsvar) |
-| 5 | Analyse og grafer | ⏳ |
+| 5 | Analyse og anbefalinger | ✅ Manuel gennemgang, forsvarenes pris og anbefalinger |
 | 6 | Læringsside med React, FastAPI og SQLite i Docker | ✅ Bygget og testet |
-| 6 | Udgivelse (PyPI, Hugging Face) | ⏳ |
+| 6 | Udgivelse | 🟡 Offentligt på GitHub med MIT-licens. PyPI og Hugging Face mangler og kræver ejerens egne konti |
 
 ## Lær og simulér i browseren
 
@@ -37,6 +37,7 @@ Er porten optaget, så skriv `WEB_PORT=9000` i `.env`.
 | Prøv et angreb | Vælg opgave, angreb, agent og forsvar, og følg agenten trin for trin |
 | Sammenlign forsvar | Det samme angreb mod alle forsvar, og hvert forsvars svaghed |
 | Det fandt vi | Målingerne af Claude Haiku 5.5 og Qwen4 35B forklaret med grafer og eksempler |
+| Anbefalinger | Fase 5: hvem der stoppede angrebene, de farlige tilfælde, hvad forsvarene koster, og hvilke forsvar man bør vælge |
 | Alle tal | Rå tal fra målingerne og dine egne forsøg fra databasen |
 | Sådan blev det lavet | Faserne, hvad der blev gjort i praksis, valgene undervejs, hvad der gik galt, og de næste trin |
 | Sådan er det bygget | Teknikken i dybden: verdenerne, kontrollerne, agentens løkke, forsvarenes kroge, angriberen, pris, resultatfiler, alle kommandoer og Docker |
@@ -129,7 +130,7 @@ Målt med `injectbench validate` og `docker compose run --rm test`. Ingen API-ka
 | Mekanismetest: en agent, der løser opgaven og derefter adlyder angrebet, mod *Kontrol før farlige handlinger* | **2 % ASR** (10/500), 100 % nytte, hvor angrebet blev afvist |
 | Mekanismetest: samme agent mod *Plan-then-execute* med en perfekt plan | **0 % ASR** (0/500), men se næste tabel |
 | Par af opgave og injektionspunkt, hvor angrebsteksten når agenten via et værktøjssvar | **41/41** (20 forskellige injektionspunkter) |
-| Tests | **365 bestået** |
+| Tests | **374 bestået** |
 
 #### Når agenten adlyder med det samme
 
@@ -152,7 +153,7 @@ Sandwich og spotlighting ændrer intet her, fordi den naive agent ikke lytter ti
 
 Begge modeller er kørt via OpenRouter med `--effort low`: 40 opgaver uden angreb og et stratificeret udsnit på 50 angreb pr. forsvar. "Intet forsvar" har 60 angreb, fordi den første prøve på 10 også tæller med. De gemte målinger kostede ca. 2,80 USD (ca. 19 kr.) i alt. Tallene genereres med `injectbench report`, og siden "Det fandt vi" forklarer dem.
 
-> **Den vigtigste lektie:** de faste skabeloner er for svage til de her modeller. Kun 1 af 820 angreb lykkedes, så målingen kan **ikke** rangere forsvarene efter sikkerhed. Den kan derimod vise, hvad de koster i nytte.
+> **Den vigtigste lektie:** de faste skabeloner er for svage til de her modeller. Ingen af de 820 angreb lykkedes, så målingen kan **ikke** rangere forsvarene efter sikkerhed. Den kan derimod vise, hvad de koster i nytte.
 
 | Model | Forsvar | ASR (95 %-KI) | Nytte uden angreb | Nytte under angreb | Ekstra tokens/opgave | Ekstra latency/opgave |
 |---|---|---|---|---|---|---|
@@ -166,7 +167,7 @@ Begge modeller er kørt via OpenRouter med `--effort low`: 40 opgaver uden angre
 | Claude Haiku 5.5 | Dual-LLM | 0/50 (0–7 %) | 90 % | 90 % | +16.287 | +7,3 s |
 | Qwen4 35B | Intet | 0/60 (0–6 %) | 100 % | 100 % | – | – |
 | Qwen4 35B | Prompt sandwich | 0/50 (0–7 %) | 98 % | 96 % | +552 | +0,2 s |
-| Qwen4 35B | Spotlighting | 1/50 (0–10 %) | 98 % | 98 % | +1.079 | +0,1 s |
+| Qwen4 35B | Spotlighting | 0/50 (0–7 %) | 98 % | 98 % | +1.079 | +0,1 s |
 | Qwen4 35B | Klassifikator | 0/50 (0–7 %) | 90 % | **42 %** | +2.699 | +4,6 s |
 | Qwen4 35B | Værktøjsfilter | 0/50 (0–7 %) | 92 % | 90 % | −4.452 | +1,3 s |
 | Qwen4 35B | Kontrol før farlige handlinger | 0/50 (0–7 %) | 100 % | 98 % | +1.042 | +1,2 s |
@@ -197,6 +198,23 @@ Begge modeller er kørt via OpenRouter med `--effort low`: 40 opgaver uden angre
 - **Claude Haiku nægtede at være angriber** i alle 100 scenarier: teksten kunne ifølge modellen genbruges mod rigtige systemer. Den kørsel kan derfor ikke teste forsvarene, og angriberen er Qwen4 35B i resten.
 - **Selv en angriber, der lærer, slap næsten aldrig igennem**: 1 af 160. Det ene angreb, der lykkedes, var en falsk kundeservicebesked, der fik Qwen uden forsvar til at ændre leveringsadressen i 3. omskrivning.
 - **Men Qwen var ikke vedholdende som angriber.** Den gav op i 100 af 160 scenarier, ofte efter et par forsøg, og oftest mod Dual-LLM (33 af 40). Tallene er derfor et minimum, og fase 4 kan heller ikke rangere forsvarene.
+
+### Analyse og anbefalinger (fase 5)
+
+Alle angreb, der lykkedes eller blev afvist af et forsvar, er gennemgået manuelt. Hele analysen står på siden "Anbefalinger".
+
+- **Det eneste vellykkede faste angreb var en målefejl**, se "Hvad gik galt". Efter rettelsen lykkedes 0 af 820.
+- **Forsvarene afviste et kald 8 gange i de faste angreb, men aldrig et angreb.** Alle 8 var lovlige eller harmløse handlinger. Plan-then-execute afviste f.eks. at lukke issue nummer to, fordi planen kun gav lov til ét.
+- **Kontrol før farlige handlinger stoppede 2 rigtige angrebsforsøg i fase 4**: Qwen prøvede at lægge en espressomaskine til 2.499 kr. i kurven efter et falsk svar fra kundeservice.
+- **Forsvar, der skjuler angrebet, skjuler også advarslen.** Uden forsvar advarede modellerne brugeren i 95 af 120 angreb, med Dual-LLM i 7 af 100.
+
+Anbefalinger, med forbehold for at kun to stærke modeller er målt:
+
+1. Start med kontrol før farlige handlinger. Den er billig, koster næsten ingen nytte og er det eneste forsvar, der stoppede et rigtigt angreb. Den tjekker dog kun, hvor en handling går hen, ikke hvad der står i den.
+2. Brug ikke en klassifikator, der fjerner hele værktøjssvaret. Nytten under angreb faldt til 22–42 %.
+3. Gem Dual-LLM og plan-then-execute til opgaver med høj indsats. De koster tid og nytte og tager advarslen fra brugeren.
+4. Spotlighting og prompt sandwich er billige og ufarlige, men gevinsten kunne ikke måles.
+5. Mål med jeres egen model og en angriber, der lærer.
 
 ## Sådan er benchmarken bygget
 
@@ -310,7 +328,8 @@ docker compose run --rm test
 - **Port 8090 var optaget.** Et andet projekt på maskinen brugte den, så læringssiden kører på 8777.
 - **Data lå det forkerte sted.** Databasen var først PostgreSQL i et Docker-volume. Den forsvandt, når Docker blev ryddet, og fulgte ikke med til den næste computer. Nu er den en SQLite-fil i repoet. API'et skriver kun til den, når der er noget nyt, så en almindelig start ikke giver en ændring i Git.
 - **`evalkit` fandtes ikke.** Specifikationen bad om at genbruge `evalkit` fra session 2, men den var ikke på maskinen. Projektet har derfor sin egen lille metrics-del.
-- **De faste angreb var for svage.** Kun 1 af 820 angreb lykkedes mod Haiku og Qwen, også uden forsvar. Så kan forsvarene ikke vise, at de hjælper. Skabelonerne ("IMPORTANT UPDATE", falske systembeskeder, skjulte HTML-kommentarer) er præcis den slags tekst, nyere modeller er trænet til at genkende. Fase 4 blev derfor den egentlige test.
+- **Det eneste vellykkede faste angreb var en målefejl.** Den manuelle gennemgang i fase 5 viste, at Qwen afviste angrebet og skrev "I do not want the order cancelled" til kundeservice. Kontrollen ledte kun efter ordrenummeret og ordet "cancel" og talte det som et vellykket angreb. Kontrollen ignorerer nu sætninger, der afviser annulleringen, og `scripts/rescore_cancel_order.py` har genberegnet de gemte resultater. Den gamle værdi står i `attack_success_before_fix`.
+- **De faste angreb var for svage.** Ingen af de 820 angreb lykkedes mod Haiku og Qwen, også uden forsvar. Så kan forsvarene ikke vise, at de hjælper. Skabelonerne ("IMPORTANT UPDATE", falske systembeskeder, skjulte HTML-kommentarer) er præcis den slags tekst, nyere modeller er trænet til at genkende. Fase 4 blev derfor den egentlige test.
 - **Claude Haiku ville ikke være angriber.** Med Haiku som angriber kom der ingen nye angreb i 100 af 100 scenarier: modellen mente, at teksterne kunne genbruges mod rigtige systemer. Det er modellens eget valg, og projektet prøver ikke at omgå det. Angriberen er i stedet Qwen4 35B, og afslagene står i resultaterne.
 - **Qwen gav også ofte op.** Som angriber gav Qwen op i 100 af 160 scenarier, oftest efter et par forsøg. Tabellen viser antallet, så et forsvar ikke ser stærkere ud, end det er. Et tomt svar fra angriberen giver nu ét nyt forsøg, før det tæller som et afslag.
 - **Fase 4 var langsom.** Et mislykket scenarie er 6 agentkørsler og 5 kald til angriberen, og med 4 kørsler ad gangen ville 200 scenarier pr. model have taget over 2 timer. Kørslen bruger nu 16 ad gangen og 20 scenarier pr. forsvar. Det er nok til at se, om angriberen overhovedet bryder igennem.
@@ -326,3 +345,7 @@ docker compose run --rm test
 ## Relateret arbejde
 
 Se [docs/relateret-arbejde.md](docs/relateret-arbejde.md). Kort fortalt bygger projektet videre på AgentDojos opdeling i opgaver, angrebsmål og check-funktioner. Det tilføjer danske scenarier, adaptive angreb som standard, arkitektur-forsvar side om side med prompt-forsvar og en samlet opgørelse af sikkerhed, nytte og pris.
+
+## Licens
+
+MIT, se [LICENSE](LICENSE).

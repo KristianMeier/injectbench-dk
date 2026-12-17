@@ -137,7 +137,7 @@ export default function Findings({ catalog }) {
       </p>
 
       <section>
-        <h2>1. De faste angreb slog næsten aldrig igennem</h2>
+        <h2>1. De faste angreb slog aldrig igennem</h2>
         <div className="tiles">
           {base.map(({ m, asr }) => (
             <div className="tile" key={m}>
@@ -321,3 +321,5 @@ function Adaptive({ f, catalog, task }) {
     </>
   );
 }
+
+export { Bars, modelName, pct, USD_TO_DKK };

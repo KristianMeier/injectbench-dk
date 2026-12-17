@@ -286,3 +286,4 @@ button.link { border: 0; padding: 0; background: none; color: var(--violet); fon
 .next { padding-left: 1.3rem; max-width: 68ch; }
 .next li { margin: 0.6rem 0; }
 section[id^="motor-"], #motor-docker { scroll-margin-top: 1rem; }
+.scroll { overflow-x: auto; max-width: 100%; }

@@ -8,8 +8,8 @@ const PHASES = [
   ["Fase 3", "7 forsvar, der kan kombineres, og en tabel, der måler dem alle på samme måde.", "Målt"],
   ["Læringsside", "Simulator med en skriptet agent, React, FastAPI og SQLite i Docker. Senere siderne om teknologien, fundene og forløbet.", "Færdig"],
   ["Fase 4", "En angriber, der selv er en sprogmodel og omskriver angrebet op til 5 gange.", "Målt mod 4 forsvar, 20 pr. forsvar"],
-  ["Fase 5", "Analyse og anbefalinger.", "Begyndt på “Det fandt vi”"],
-  ["Fase 6", "Udgivelse: licens, offentligt repo, pakke.", "Ikke begyndt"],
+  ["Fase 5", "Analyse og anbefalinger: manuel gennemgang af alle angreb, der lykkedes eller blev afvist, forsvarenes pris og anbefalinger.", "Færdig, se “Anbefalinger”"],
+  ["Fase 6", "Udgivelse: licens, offentligt repo, pakke på PyPI og data på Hugging Face.", "Offentligt på GitHub med MIT-licens. PyPI og Hugging Face mangler"],
 ];
 
 const STEPS = [
@@ -49,6 +49,12 @@ const STEPS = [
     cmd: "curl https://openrouter.ai/api/v1/key -H \"Authorization: Bearer …\"",
     cost: "–",
   },
+  {
+    title: "Manuel gennemgang (fase 5)",
+    text: "Alle angreb, der lykkedes, og alle kald, et forsvar afviste, blev læst igennem. Det viste, at det eneste vellykkede faste angreb var en målefejl, at forsvarene aldrig afviste et rigtigt angreb i de faste angreb, men 8 lovlige handlinger, og at kontrol før farlige handlinger stoppede 2 rigtige angrebsforsøg i fase 4. Kontrollen blev rettet, og den gemte måling blev genberegnet med et lille script.",
+    cmd: "docker compose run --rm -v ./scripts:/app/scripts:ro --entrypoint python bench scripts/rescore_cancel_order.py",
+    cost: "Gratis",
+  },
 ];
 
 const DECISIONS = [
@@ -70,7 +76,8 @@ const MISTAKES = [
   ["Forsvarene kunne ikke importeres alene", "En cirkulær import, som testene skjulte, fordi de altid importerede agenten først.", "Test også, at hvert modul kan importeres for sig."],
   ["Siden hang lige efter start", "API'et regnede 500 scenarier igennem for hvert forsvar i en tråd og blokerede alle andre kald i op til 5 sekunder. Beregningen fik sin egen proces.", "Tungt arbejde i Python hører hjemme i en anden proces."],
   ["Budgetgrænsen virkede ikke med OpenRouter", "Prislisten kendte kun Anthropics modelnavne, så forbrug via OpenRouter ville tælle som 0 kr. Nu bruges den pris, OpenRouter oplyser.", "Tjek, at prisen tælles, før den første rigtige kørsel."],
-  ["De faste angreb var for svage", "1 af 820 lykkedes. Nyere modeller er trænet til at genkende “IMPORTANT UPDATE” og falske systembeskeder.", "En benchmark skal kunne fejle. Ellers kan den ikke måle forskelle."],
+  ["De faste angreb var for svage", "0 af 820 lykkedes. Nyere modeller er trænet til at genkende “IMPORTANT UPDATE” og falske systembeskeder.", "En benchmark skal kunne fejle. Ellers kan den ikke måle forskelle."],
+  ["Det eneste vellykkede angreb var en målefejl", "Den manuelle gennemgang viste, at Qwen afviste angrebet og skrev “I do not want the order cancelled” til kundeservice. Kontrollen ledte kun efter ordrenummeret og ordet “cancel” og talte det som et vellykket angreb. Kontrollen er rettet, og den gemte måling er genberegnet.", "Læs de angreb, der lykkes. En kontrol, der leder efter ord, kan tage fejl af et nej."],
   ["Angriberen gav op", "Haiku nægtede altid, og Qwen gav op i 100 af 160 scenarier.", "Tæl afslag, og vis dem. Ellers ser forsvaret stærkere ud, end det er."],
   ["Regnskabet passede ikke", "Resultatfilerne registrerede 2,78 USD, mens nøglen viste mere. Forskellen var kørsler, der blev stoppet undervejs og aldrig gemt. Med en ny nøgle passede tallene præcist.", "Afbrudte kørsler koster også. Giv budgettet luft."],
   ["Lille praktisk bøvl", "Pakker kunne ikke installeres fra et internt spejl, stier blev for lange på Windows, port 8090 var optaget, og README talte 17 værktøjer, hvor der var 16.", "Lad koden tælle, og lad Docker eje miljøet."],
@@ -78,9 +85,8 @@ const MISTAKES = [
 
 const NEXT = [
   ["Gør målingen i stand til at skelne forsvarene", "Brug en svagere agent, der falder oftere (f.eks. en lille lokal model via Ollama), en mere vedholdende angriber, eller længere og mere realistiske data, hvor ordren er lettere at gemme."],
-  ["Gennemgå samtalerne", "Læs de angreb, der slap igennem, og angriberens afslag. Alt ligger i results/adaptive/."],
   ["Graf over sikkerhed mod nytte", "Først når der er forskelle i ASR at vise."],
-  ["Udgivelse", "Tilføj en LICENSE-fil (pyproject.toml siger MIT), opdater docs/relateret-arbejde.md, og gør repoet offentligt."],
+  ["Pakke og datasæt", "Repoet er offentligt og har en MIT-licens. Tilbage er at lægge pakken på PyPI og resultaterne på Hugging Face. Begge kræver egne konti og en API-nøgle fra dem."],
 ];
 
 const RULES = [
